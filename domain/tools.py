@@ -165,7 +165,7 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
     if colors == 4 and not any(k.endswith(".4도") and k.startswith("인쇄.") for k in prm):
         reasons.append("컬러 4도 인쇄 단가가 없어 2도 양면 판당 단가를 썼습니다 (판 수는 4도 기준 대당 8장)")
     if reasons:
-        notes.append("추가 코멘트: 학습한 견적 범위 밖의 계산이라 비슷한 단가로 추정했습니다 — " + "; ".join(reasons) + ". "
+        notes.append("추가 코멘트: 학습 데이터가 부족하거나 오래된 계산이라 비슷한 단가로 추정했습니다 — " + "; ".join(reasons) + ". "
                      "이 사양의 업체 견적서를 한 번 받아 견적서 폴더에 넣고 ① 견적서 가져오기 → ② 단가 학습을 해 주시면 "
                      "다음부터 정확해집니다.")
     try:
