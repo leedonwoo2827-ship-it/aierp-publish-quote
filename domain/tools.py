@@ -80,6 +80,48 @@ def _most_used(col: str, fallback: list[str]) -> Optional[str]:
     return fallback[0] if fallback else None
 
 
+MIN_CASES = 5  # 같은 판형 견적이 이보다 적으면 '자료 적음'
+
+
+def _out_of_range(fmt, pages, colors, copies, paper, binding, cover_sides, coating, epoxy, edition) -> list[str]:
+    """요청 사양이 과거견적(학습 데이터) 범위를 벗어나는 점을 모은다. 과거견적이 비어 있으면 검사하지 않는다."""
+    rows = store.read("과거견적")
+    if not rows:
+        return []
+    out = []
+    same = [r for r in rows if r.get("판형") == fmt]
+    if not same:
+        out.append(f"{fmt} 견적이 없습니다")
+    elif len(same) < MIN_CASES:
+        out.append(f"{fmt} 견적이 {len(same)}건뿐입니다")
+    base = same or rows
+
+    def rng(col, val, unit):
+        vals = [r[col] for r in base if isinstance(r.get(col), (int, float))]
+        if vals and not (min(vals) <= val <= max(vals)):
+            out.append(f"{col} {val:,}{unit} (학습 범위 {min(vals):,}~{max(vals):,}{unit})")
+
+    rng("부수", copies, "부")
+    rng("쪽수", pages, "쪽")
+
+    def seen(col, val, label=None):
+        vals = {str(r.get(col)) for r in rows if r.get(col) not in (None, "")}
+        if vals and str(val) not in vals:
+            out.append(f"{label or col} '{val}' (학습한 값: {', '.join(sorted(vals))})")
+
+    learned = sorted({int(r["도수"]) for r in rows if isinstance(r.get("도수"), (int, float))})
+    if learned and colors not in learned:
+        out.append(f"도수 {colors}도 (학습한 값: {', '.join(f'{c}도' for c in learned)})")
+    seen("지류", paper)
+    seen("제본", binding)
+    seen("표지", cover_sides, "표지 인쇄")
+    seen("코팅", coating)
+    seen("편집", edition, "신간/재쇄")
+    if epoxy and not any(r.get("에폭시") == "예" for r in rows):
+        out.append("에폭시 (학습 자료에 없음)")
+    return out
+
+
 def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package) -> dict:
     if not pages or not copies:
         missing = [n for n, v in (("쪽수", pages), ("부수", copies)) if not v]
@@ -107,22 +149,19 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
     if not fmt:
         fmt = "46배판"
         applied.insert(0, "판형 표기가 없어 46배판 문제집 기준으로 계산했습니다 (단행본이면 알려 주세요)")
-    if fmt == "단행본":
-        n = sum(1 for r in store.read("과거견적") if r.get("판형") == "단행본")
-        if n == 0:
-            notes.append("단행본 과거 견적이 없어 단가표의 단행본 기본값으로 계산했습니다. 판형(신국판·국판 등)을 알려 주시면 확인에 도움이 됩니다")
-        else:
-            notes.append(f"단행본은 학습에 쓴 과거 견적이 {n}건뿐이라 오차가 클 수 있습니다. 판형(신국판·국판 등)을 알려 주시면 확인에 도움이 됩니다")
     if fmt not in FORMATS:
         return {"ok": False, "error": f"판형은 {' / '.join(FORMATS)}"}
     if pages % 8:
         notes.append(f"{pages}쪽은 8의 배수가 아니라 마지막 대가 반대로 잡힐 수 있습니다")
     if copies <= prm.get("소량.기준부수", 300):
         notes.append("소량(경인쇄) 방식으로 계산했습니다")
+    reasons = _out_of_range(fmt, pages, colors, copies, paper, binding, cover_sides, coating, epoxy, edition)
     if colors == 4 and not any(k.endswith(".4도") and k.startswith("인쇄.") for k in prm):
-        notes.append("추가 코멘트: 단가표에 컬러 4도 단가가 없어 2도 양면 판당 단가를 썼습니다 (판 수는 4도 기준 대당 8장). "
-                     "4도는 학습 데이터가 없으니 업체에 최초 견적을 한 번 받아 견적서 폴더에 넣고 "
-                     "① 견적서 가져오기 → ② 단가 학습을 하면 정확해집니다.")
+        reasons.append("컬러 4도 인쇄 단가가 없어 2도 양면 판당 단가를 썼습니다 (판 수는 4도 기준 대당 8장)")
+    if reasons:
+        notes.append("추가 코멘트: 학습한 견적 범위 밖의 계산이라 비슷한 단가로 추정했습니다 — " + "; ".join(reasons) + ". "
+                     "이 사양의 업체 견적서를 한 번 받아 견적서 폴더에 넣고 ① 견적서 가져오기 → ② 단가 학습을 해 주시면 "
+                     "다음부터 정확해집니다.")
     try:
         lines = calc_lines(prm, fmt=fmt, pages=pages, colors=colors, copies=copies, paper=paper, binding=binding,
                            cover_sides=cover_sides, coating=coating, epoxy=epoxy, edition=edition, package=package)
@@ -171,17 +210,18 @@ def compare_copies(pages: Pages = None,
     nums = [int(x) for x in str(copies_list).replace(" ", "").split(",") if x.isdigit()]
     if not pages or not nums:
         return {"ok": False, "ask": "쪽수와 비교할 부수들을 알려 주세요. 예: 312쪽, 400·800·900부"}
-    rows = []
+    rows, all_notes = [], []
     for c in nums:
         q = _quote(pages, c, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
         if not q.get("ok"):
             return q
+        all_notes += [n for n in q["주의"] if n not in all_notes]
         rows.append({"부수": c, **{f"{k}": v for k, v in q["구간별 소계"].items()},
                      "총계(공급가)": q["총계(공급가)"], "총제작비(VAT 포함)": q["합계"],
                      **_price_info(q["합계"], c, price, target_rate)})
     spec = {k: v for k, v in q["사양"].items() if k != "부수"}
     out = {"ok": True, "비교": rows, "사양": spec, "적용한 기본값": q["적용한 기본값"],
-           "주의": [n for n in q["주의"] if "원가율" not in n and "소량" not in n]}
+           "주의": [n for n in all_notes if "원가율" not in n and "소량" not in n]}
     if not price and not target_rate:
         out["주의"].append("정가가 없어 원가율은 계산하지 않았습니다 (희망 정가나 목표 원가율을 주면 계산)")
     return out
