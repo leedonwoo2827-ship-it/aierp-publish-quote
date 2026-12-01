@@ -30,7 +30,7 @@ Binding = Annotated[str, Field(description="제본: 무선 / 무선날개")]
 CoverSides = Annotated[str, Field(description="표지 인쇄: 단면 (표1·4) / 양면 (표2·3 인쇄 포함)")]
 Coating = Annotated[Optional[str], Field(description="표지 코팅 이름 (단가표의 '코팅.' 뒤 이름). 없으면 단가표 첫 코팅")]
 Epoxy = Annotated[bool, Field(description="표지 에폭시 후가공 여부")]
-Edition = Annotated[str, Field(description="신간 (편집비 포함) / 재쇄 (편집비 없음)")]
+Edition = Annotated[Optional[str], Field(description="신간 (편집비 포함) / 재쇄 (편집비 없음). 사용자가 말하지 않았으면 비워 둔다 (도구가 신간 기준으로 계산하고 그렇게 밝힌다)")]
 Package = Annotated[str, Field(description="표지 패키지: 전체 (표1~4 + 상세이미지) / 기본 (표2·3 없음) / 없음")]
 
 Price = Annotated[Optional[int], Field(description="희망 정가 또는 직전판 정가 (원). 주면 원가율을 계산")]
@@ -98,6 +98,9 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
         applied.append(f"표지 코팅 {coating}")
     elif coating not in coatings:
         return {"ok": False, "error": f"단가표에 없는 코팅: {coating}", "ask": f"코팅을 골라 주세요: {', '.join(coatings)}"}
+    if not edition:
+        edition = "신간"
+        applied.insert(0, "신간/재쇄 표기가 없어 신간(편집비 포함) 기준으로 계산했습니다 (재쇄면 편집비가 빠집니다)")
     if not colors:
         colors = 1
         applied.insert(0, "도수 표기가 없어 1도(흑백) 기준으로 계산했습니다 (2도면 알려 주세요)")
@@ -140,7 +143,7 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
 
 def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = None,
                paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
-               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간",
+               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = None,
                package: Package = "전체", price: Price = None, target_rate: TargetRate = None) -> dict:
     """책 한 종의 제작 견적(표지·본문·편집·기타 구간별 줄 단위)을 단가표로 계산한다.
     쪽수·부수가 빠지면 계산하지 않고 되물을 질문(ask)을 돌려준다. 숫자는 이 결과만 쓴다.
@@ -157,7 +160,7 @@ def compare_copies(pages: Pages = None,
                    copies_list: Annotated[str, Field(description="비교할 부수들, 쉼표로 (예: 400,800,900)")] = "",
                    fmt: Fmt = None, colors: Colors = None, paper: Paper = None, binding: Binding = "무선",
                    cover_sides: CoverSides = "단면", coating: Coating = None, epoxy: Epoxy = False,
-                   edition: Edition = "신간", package: Package = "전체",
+                   edition: Edition = None, package: Package = "전체",
                    price: Price = None, target_rate: TargetRate = None) -> dict:
     """같은 책을 부수만 바꿔 여러 견적을 한 표로 비교한다 (업체에 부수 3안을 받는 것과 같은 표).
     price(희망·직전판 정가)를 주면 부수별 원가율, target_rate(목표 원가율)를 주면 부수별 권장 정가를 더한다."""
@@ -221,7 +224,7 @@ def check_against_cases(pages: Pages = None, copies: Copies = None, fmt: Fmt = N
 def save_quote(title: Annotated[str, Field(description="책 제목")],
                pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = None,
                paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
-               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간", package: Package = "전체",
+               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = None, package: Package = "전체",
                requester: Annotated[str, Field(description="요청 부서·담당")] = "",
                memo: Annotated[str, Field(description="비고")] = "") -> dict:
     """견적을 다시 계산해 견적대장에 새 줄로 넣는다 (상태 '가견적', 번호 자동 Q-YYMM-001)."""

@@ -60,6 +60,7 @@ async function boot() {
   renderNav();
   renderExamples();
   addMsg("bot", CFG.assistant_hello || "무엇을 도와드릴까요?");
+  if (CFG.assistant_guide) addMsg("bot guide", CFG.assistant_guide); // 묻는 법 안내 카드
   show(VIEW);
 }
 
@@ -351,7 +352,7 @@ function md(src) {
 function addMsg(kind, text) {
   const d = document.createElement("div");
   d.className = "msg " + kind;
-  if (kind === "bot") d.innerHTML = md(text);
+  if (kind.startsWith("bot")) d.innerHTML = md(text);
   else d.textContent = text;
   $("#msgs").appendChild(d);
   $("#msgs").scrollTop = 1e9;
