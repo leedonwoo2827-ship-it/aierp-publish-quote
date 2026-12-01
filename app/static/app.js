@@ -57,6 +57,7 @@ async function boot() {
     VIEW = i >= 0 ? { type: "form", i } : s ? { type: "sheet", name: s.name } : VIEW;
   }
   setupChatWidth();
+  setupMainToggle();
   renderNav();
   renderExamples();
   addMsg("bot", CFG.assistant_hello || "무엇을 도와드릴까요?");
@@ -252,7 +253,8 @@ function defaultChatWidth() {
   return CFG.is_local ? 400 : Math.max(480, Math.round(window.innerWidth * 0.55));
 }
 function applyChatWidth(w) {
-  const max = Math.max(360, window.innerWidth - 420);
+  const nav = $("#nav") ? $("#nav").offsetWidth || 200 : 200;
+  const max = Math.max(360, window.innerWidth - nav - 360); // 본체가 360px 밑으로 줄지 않게
   w = Math.min(max, Math.max(320, w));
   document.documentElement.style.setProperty("--chat-w", w + "px");
   return w;
@@ -287,6 +289,23 @@ function setupChatWidth() {
 
 // ---------- 채팅 ----------
 $("#toggleChat").onclick = () => $(".layout").classList.toggle("nochat");
+
+// ---------- 본체 접기 (채팅만 넓게) ----------
+const MAIN_KEY = "erp_main_off";
+function setMainOff(off, save = true) {
+  $(".layout").classList.toggle("mainoff", off);
+  if (off) $(".layout").classList.remove("nochat");
+  $("#toggleMain").textContent = off ? "본체 펼치기 ▸" : "본체 접기 ◂";
+  if (save) { try { localStorage.setItem(MAIN_KEY, off ? "1" : "0"); } catch (e) { /* 무시 */ } }
+}
+function setupMainToggle() {
+  let saved = null;
+  try { saved = localStorage.getItem(MAIN_KEY); } catch (e) { saved = null; }
+  // 다른 PC는 채팅 위주라 처음엔 접어 둔다. 한 번 바꾸면 그 선택을 기억.
+  const off = saved === null ? (!CFG.is_local || !!CFG.main_collapsed) : saved === "1";
+  setMainOff(off, false);
+  $("#toggleMain").onclick = () => setMainOff(!$(".layout").classList.contains("mainoff"));
+}
 for (const b of $("#mode").querySelectorAll("button"))
   b.onclick = () => {
     MODE = b.dataset.mode;
