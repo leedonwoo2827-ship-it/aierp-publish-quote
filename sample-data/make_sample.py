@@ -7,7 +7,6 @@ python sample-data/make_sample.py --force  # 덮어쓴다 (기존 파일은 백�
 - 단가표: 가상 단가 (실제 견적 구조와 같은 코드, 숫자는 지어냄)
 - 과거견적·견적항목: 가상 단가표로 계산한 견적에 ±4% 흔들림을 준 '업체 견적' 36건
   → 화면에서 '② 단가 학습'을 누르면 이 데이터로 단가표를 다시 뽑아 보는 연습을 할 수 있다
-- 원가분석: 가상 5권 세트 (정가 입력 예시)
 - 견적대장: 가견적 몇 건
 """
 from __future__ import annotations
@@ -78,11 +77,6 @@ def build() -> None:
     store.write_sheet("과거견적", past)
     store.write_sheet("견적항목", items)
 
-    books = [("경영학", 384, 24000), ("회계학개론", 272, 20000), ("기업진단론", 192, 17000),
-             ("조사방법론", 312, 22000), ("관계법령", 576, 28000)]
-    store.write_sheet("원가분석", [{"번호": i, "세트": "자격시험 1차 세트", "도서": t, "쪽수": p, "정가": price,
-                                   "판형": "46배판", "도수": 1, "제본": "무선", "표지": "단면", "편집": "신간",
-                                   "표지패키지": "기본", "비고": "(가상)"} for i, (t, p, price) in enumerate(books, start=1)])
 
     ledger = []
     for i, (title, pages) in enumerate(random.sample(TITLES, 6), start=1):

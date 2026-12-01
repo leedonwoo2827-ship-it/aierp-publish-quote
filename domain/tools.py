@@ -474,5 +474,7 @@ def export_cost_rate(set_name: Annotated[str, Field(description="원가분석 �
     return {"ok": True, "파일": str(Path("data") / "견적서" / path.name), "표": res["표"]}
 
 
-TOOLS = [calc_quote, compare_copies, cost_rate, export_cost_rate, find_cases, check_against_cases, save_quote,
+# cost_rate / export_cost_rate (세트 원가율표)는 원가분석 시트와 함께 화면·도구에서 뺐다 (2026-12-01 요청).
+# 원가율은 calc_quote / compare_copies 에 price(희망 정가)를 주면 나온다.
+TOOLS = [calc_quote, compare_copies, find_cases, check_against_cases, save_quote,
          export_quote, import_quotes, learn_prices, backtest_prices]
