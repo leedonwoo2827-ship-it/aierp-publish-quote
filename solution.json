@@ -377,6 +377,18 @@
             "없음"
           ],
           "default": "기본"
+        },
+        {
+          "name": "price",
+          "label": "희망·직전판 정가 (선택)",
+          "type": "number",
+          "placeholder": "예: 22000"
+        },
+        {
+          "name": "target_rate",
+          "label": "목표 원가율 (선택)",
+          "type": "number",
+          "placeholder": "예: 25"
         }
       ]
     },
@@ -420,8 +432,21 @@
             "없음"
           ],
           "default": "기본"
+        },
+        {
+          "name": "price",
+          "label": "희망·직전판 정가 (선택)",
+          "type": "number",
+          "placeholder": "예: 22000"
+        },
+        {
+          "name": "target_rate",
+          "label": "목표 원가율 (선택)",
+          "type": "number",
+          "placeholder": "예: 25"
         }
-      ]
+      ],
+      "desc": "같은 책을 부수만 바꿔 비교합니다. 정가를 넣으면 부수별 원가율, 목표 원가율(%)을 넣으면 부수별 권장 정가가 함께 나옵니다 (부가세 포함 총제작비 기준)."
     },
     {
       "tool": "cost_rate",

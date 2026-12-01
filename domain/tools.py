@@ -33,7 +33,23 @@ Epoxy = Annotated[bool, Field(description="표지 에폭시 후가공 여부")]
 Edition = Annotated[str, Field(description="신간 (편집비 포함) / 재쇄 (편집비 없음)")]
 Package = Annotated[str, Field(description="표지 패키지: 전체 (표1~4 + 상세이미지) / 기본 (표2·3 없음) / 없음")]
 
+Price = Annotated[Optional[int], Field(description="희망 정가 또는 직전판 정가 (원). 주면 원가율을 계산")]
+TargetRate = Annotated[Optional[float], Field(description="목표 원가율 (예: 0.25 = 25%). 주면 권장 정가를 계산")]
+
 DEFAULT_FOLDER = "_context/실자료/견적서"
+
+
+def _price_info(total_vat: int, copies: int, price: Optional[int], target_rate: Optional[float]) -> dict:
+    """원가율표와 같은 기준: 권당 원가 = 부가세 포함 총제작비 ÷ 부수."""
+    unit = round(total_vat / copies)
+    out = {"권당 원가(VAT 포함)": unit}
+    if price:
+        out["정가"] = price
+        out["원가율"] = f"{unit / price:.1%}"
+    if target_rate:
+        rate = target_rate / 100 if target_rate > 1 else target_rate
+        out[f"권장 정가(원가율 {rate:.0%})"] = int(math.ceil(unit / rate / 1000) * 1000)
+    return out
 
 
 # ---------- 단가표 ----------
@@ -113,18 +129,26 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
 def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = "46배판", colors: Colors = 1,
                paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
                coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간",
-               package: Package = "전체") -> dict:
+               package: Package = "전체", price: Price = None, target_rate: TargetRate = None) -> dict:
     """책 한 종의 제작 견적(표지·본문·편집·기타 구간별 줄 단위)을 단가표로 계산한다.
-    쪽수·부수가 빠지면 계산하지 않고 되물을 질문(ask)을 돌려준다. 숫자는 이 결과만 쓴다."""
-    return _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
+    쪽수·부수가 빠지면 계산하지 않고 되물을 질문(ask)을 돌려준다. 숫자는 이 결과만 쓴다.
+    price(희망·직전판 정가)를 주면 원가율, target_rate(목표 원가율)를 주면 권장 정가를 더한다 (부가세 포함 기준)."""
+    q = _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
+    if q.get("ok"):
+        q["정가·원가율"] = _price_info(q["합계"], copies, price, target_rate)
+        if not price and not target_rate:
+            q["주의"].append("정가가 없어 원가율은 계산하지 않았습니다 (희망 정가나 목표 원가율을 주면 계산)")
+    return q
 
 
 def compare_copies(pages: Pages = None,
                    copies_list: Annotated[str, Field(description="비교할 부수들, 쉼표로 (예: 400,800,900)")] = "",
                    fmt: Fmt = "46배판", colors: Colors = 1, paper: Paper = None, binding: Binding = "무선",
                    cover_sides: CoverSides = "단면", coating: Coating = None, epoxy: Epoxy = False,
-                   edition: Edition = "신간", package: Package = "전체") -> dict:
-    """같은 책을 부수만 바꿔 여러 견적을 한 표로 비교한다 (업체에 부수 3안을 받는 것과 같은 표)."""
+                   edition: Edition = "신간", package: Package = "전체",
+                   price: Price = None, target_rate: TargetRate = None) -> dict:
+    """같은 책을 부수만 바꿔 여러 견적을 한 표로 비교한다 (업체에 부수 3안을 받는 것과 같은 표).
+    price(희망·직전판 정가)를 주면 부수별 원가율, target_rate(목표 원가율)를 주면 부수별 권장 정가를 더한다."""
     nums = [int(x) for x in str(copies_list).replace(" ", "").split(",") if x.isdigit()]
     if not pages or not nums:
         return {"ok": False, "ask": "쪽수와 비교할 부수들을 알려 주세요. 예: 312쪽, 400·800·900부"}
@@ -134,9 +158,13 @@ def compare_copies(pages: Pages = None,
         if not q.get("ok"):
             return q
         rows.append({"부수": c, **{f"{k}": v for k, v in q["구간별 소계"].items()},
-                     "총계(공급가)": q["총계(공급가)"], "합계(VAT 포함)": q["합계"], "부당단가": q["부당단가"]})
+                     "총계(공급가)": q["총계(공급가)"], "총제작비(VAT 포함)": q["합계"],
+                     **_price_info(q["합계"], c, price, target_rate)})
     spec = {k: v for k, v in q["사양"].items() if k != "부수"}
-    return {"ok": True, "비교": rows, "사양": spec}
+    out = {"ok": True, "비교": rows, "사양": spec}
+    if not price and not target_rate:
+        out["주의"] = "정가가 없어 원가율은 계산하지 않았습니다 (희망 정가나 목표 원가율을 주면 계산)"
+    return out
 
 
 def find_cases(pages: Pages = None, copies: Copies = None,
