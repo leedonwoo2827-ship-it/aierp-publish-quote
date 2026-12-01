@@ -31,7 +31,7 @@ CoverSides = Annotated[str, Field(description="표지 인쇄: 단면 (표1·4) /
 Coating = Annotated[Optional[str], Field(description="표지 코팅 이름 (단가표의 '코팅.' 뒤 이름). 없으면 단가표 첫 코팅")]
 Epoxy = Annotated[bool, Field(description="표지 에폭시 후가공 여부")]
 Edition = Annotated[Optional[str], Field(description="신간 (편집비 포함) / 재쇄 (편집비 없음). 사용자가 말하지 않았으면 비워 둔다 (도구가 신간 기준으로 계산하고 그렇게 밝힌다)")]
-Package = Annotated[str, Field(description="표지 패키지: 전체 (표1~4 + 상세이미지) / 기본 (표2·3 없음) / 없음")]
+Package = Annotated[str, Field(description="표지 패키지: 전체 (표1~4 + 상세이미지, 45만 원대 — 실제 신간 견적에서 가장 많음) / 기본 (표2·3 없음) / 없음")]
 
 Price = Annotated[Optional[int], Field(description="희망 정가 또는 직전판 정가 (원). 주면 원가율을 계산")]
 TargetRate = Annotated[Optional[float], Field(description="목표 원가율 (예: 0.25 = 25%). 주면 권장 정가를 계산")]

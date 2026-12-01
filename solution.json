@@ -322,7 +322,7 @@
             "기본",
             "없음"
           ],
-          "default": "기본"
+          "default": "전체"
         },
         {
           "name": "price",
@@ -377,7 +377,7 @@
             "기본",
             "없음"
           ],
-          "default": "기본"
+          "default": "전체"
         },
         {
           "name": "price",
