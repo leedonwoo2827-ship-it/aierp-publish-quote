@@ -1,0 +1,104 @@
+{
+  "slug": "aierp-publish-quote",
+  "title": "출판 견적",
+  "subtitle": "엑셀 한 권 + 옆에 AI 담당자",
+  "workbook": "업무대장.xlsx",
+  "assistant_name": "AI 담당자",
+  "assistant_hello": "요청 대장을 같이 봅니다. '일주일 넘은 요청 뭐 있어?'처럼 물어보세요.",
+  "assistant_examples": [
+    "일주일 넘게 처리 안 된 요청 보여 줘",
+    "담당자별로 몇 건씩 있어?",
+    "김가온 님 요청 '모니터 교체' 새로 넣어 줘"
+  ],
+  "mcp_instructions": "요청 대장(엑셀)을 읽고 계산하는 도구입니다. 숫자는 반드시 도구 결과를 쓰세요.",
+  "sheets": [
+    {
+      "name": "요청대장",
+      "desc": "요청 한 건 = 한 줄",
+      "key": "번호",
+      "status_column": "상태",
+      "statuses": [
+        "접수",
+        "처리중",
+        "완료",
+        "보류"
+      ],
+      "columns": [
+        {
+          "name": "번호",
+          "width": 110
+        },
+        {
+          "name": "접수일",
+          "type": "date"
+        },
+        {
+          "name": "요청자"
+        },
+        {
+          "name": "내용",
+          "width": 280
+        },
+        {
+          "name": "담당자"
+        },
+        {
+          "name": "상태"
+        }
+      ]
+    }
+  ],
+  "dashboard": {
+    "cards": [
+      {
+        "label": "이번 달 접수",
+        "sheet": "요청대장",
+        "agg": "count",
+        "month_col": "접수일",
+        "this_month": true
+      },
+      {
+        "label": "처리중",
+        "sheet": "요청대장",
+        "agg": "count",
+        "where": {
+          "상태": "처리중"
+        }
+      },
+      {
+        "label": "완료",
+        "sheet": "요청대장",
+        "agg": "count",
+        "where": {
+          "상태": "완료"
+        }
+      }
+    ],
+    "breakdowns": [
+      {
+        "label": "상태별",
+        "sheet": "요청대장",
+        "by": "상태"
+      },
+      {
+        "label": "담당자별",
+        "sheet": "요청대장",
+        "by": "담당자"
+      }
+    ]
+  },
+  "forms": [
+    {
+      "tool": "stale_requests",
+      "label": "오래된 요청 찾기",
+      "fields": [
+        {
+          "name": "days",
+          "label": "며칠 이상",
+          "type": "number",
+          "default": 7
+        }
+      ]
+    }
+  ]
+}
