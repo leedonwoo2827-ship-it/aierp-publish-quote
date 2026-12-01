@@ -24,7 +24,7 @@ from .model import FORMATS, QuoteError, calc_lines, summarize
 Pages = Annotated[Optional[int], Field(description="본문 쪽수")]
 Copies = Annotated[Optional[int], Field(description="부수")]
 Fmt = Annotated[Optional[str], Field(description="판형: 46배판 (문제집·교재·수험서) / 단행본. 사용자가 말하지 않았으면 비워 둔다 (도구가 46배판 문제집 기준으로 계산하고 그렇게 밝힌다)")]
-Colors = Annotated[int, Field(description="본문 도수: 1 (1도 양면) / 2 (2도 양면, 내지 4도)")]
+Colors = Annotated[Optional[int], Field(description="본문 도수: 1 (1도 양면, 흑백) / 2 (2도 양면, 내지 4도). 사용자가 말하지 않았으면 비워 둔다 (도구가 1도 기준으로 계산하고 그렇게 밝힌다)")]
 Paper = Annotated[Optional[str], Field(description="본문 지류 이름 (단가표의 '본문지류.' 뒤 이름). 없으면 가장 많이 쓴 지류")]
 Binding = Annotated[str, Field(description="제본: 무선 / 무선날개")]
 CoverSides = Annotated[str, Field(description="표지 인쇄: 단면 (표1·4) / 양면 (표2·3 인쇄 포함)")]
@@ -98,6 +98,9 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
         applied.append(f"표지 코팅 {coating}")
     elif coating not in coatings:
         return {"ok": False, "error": f"단가표에 없는 코팅: {coating}", "ask": f"코팅을 골라 주세요: {', '.join(coatings)}"}
+    if not colors:
+        colors = 1
+        applied.insert(0, "도수 표기가 없어 1도(흑백) 기준으로 계산했습니다 (2도면 알려 주세요)")
     if not fmt:
         fmt = "46배판"
         applied.insert(0, "판형 표기가 없어 46배판 문제집 기준으로 계산했습니다 (단행본이면 알려 주세요)")
@@ -135,7 +138,7 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
 
 # ---------- 견적 ----------
 
-def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = 1,
+def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = None,
                paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
                coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간",
                package: Package = "전체", price: Price = None, target_rate: TargetRate = None) -> dict:
@@ -152,7 +155,7 @@ def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colo
 
 def compare_copies(pages: Pages = None,
                    copies_list: Annotated[str, Field(description="비교할 부수들, 쉼표로 (예: 400,800,900)")] = "",
-                   fmt: Fmt = None, colors: Colors = 1, paper: Paper = None, binding: Binding = "무선",
+                   fmt: Fmt = None, colors: Colors = None, paper: Paper = None, binding: Binding = "무선",
                    cover_sides: CoverSides = "단면", coating: Coating = None, epoxy: Epoxy = False,
                    edition: Edition = "신간", package: Package = "전체",
                    price: Price = None, target_rate: TargetRate = None) -> dict:
@@ -197,7 +200,7 @@ def find_cases(pages: Pages = None, copies: Copies = None,
     return sorted(rows, key=dist)[:n]
 
 
-def check_against_cases(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = 1) -> dict:
+def check_against_cases(pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = None) -> dict:
     """비슷한 과거 견적들을 지금 단가표로 다시 계산해 '실제 ÷ 계산' 비율을 본다.
     비율이 1에 가까우면 단가표가 최근 견적과 잘 맞는 것, 어긋나면 단가가 바뀐 것이다."""
     cases = find_cases(pages, copies, n=5)
@@ -216,7 +219,7 @@ def check_against_cases(pages: Pages = None, copies: Copies = None, fmt: Fmt = N
 
 
 def save_quote(title: Annotated[str, Field(description="책 제목")],
-               pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = 1,
+               pages: Pages = None, copies: Copies = None, fmt: Fmt = None, colors: Colors = None,
                paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
                coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간", package: Package = "전체",
                requester: Annotated[str, Field(description="요청 부서·담당")] = "",
