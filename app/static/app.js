@@ -343,7 +343,7 @@ function md(src) {
     }
     const hm = l.match(/^(#{1,4})\s+(.*)/);
     if (hm) { out += `<p><b>${inline(hm[2])}</b></p>`; i++; continue; }
-    if (l.trim()) out += `<p>${inline(l)}</p>`;
+    if (l.trim()) out += /^\s*⚠/.test(l) ? `<p class="warn">${inline(l)}</p>` : `<p>${inline(l)}</p>`; // ⚠ 줄은 강조
     i++;
   }
   return out;
