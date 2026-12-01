@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from pydantic import Field
 
 from core import store
-from core.config import DATA_DIR, ROOT
+from core.config import DATA_DIR, ROOT, load_config
 
 from . import importer, learn
 from .model import FORMATS, QuoteError, calc_lines, summarize
@@ -101,6 +101,12 @@ def _out_of_range(fmt, pages, colors, copies, paper, binding, cover_sides, coati
         if vals and not (min(vals) <= val <= max(vals)):
             out.append(f"{col} {val:,}{unit} (학습 범위 {min(vals):,}~{max(vals):,}{unit})")
 
+    dates = sorted(str(r["견적일"])[:10] for r in rows if r.get("견적일"))
+    stale = int(load_config().get("stale_days", 180))
+    if dates:
+        age = (dt.date.today() - dt.date.fromisoformat(dates[-1])).days
+        if age > stale:
+            out.append(f"학습한 견적이 가장 최근 {dates[-1]}로 {age // 30}개월 전입니다")
     rng("부수", copies, "부")
     rng("쪽수", pages, "쪽")
 
