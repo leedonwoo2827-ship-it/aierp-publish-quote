@@ -456,5 +456,6 @@
     "save_quote",
     "export_quote"
   ],
-  "dashboard_admin": true
+  "dashboard_admin": true,
+  "assistant_placeholder": "예: 400쪽 2도 단행본 1000·1500·2000부 제작비 얼마? (Enter 보내기, Shift+Enter 줄바꿈)"
 }

@@ -38,6 +38,7 @@ async function boot() {
   $("#title").textContent = CFG.title;
   $("#subtitle").textContent = CFG.subtitle || "";
   $("#assistantName").textContent = CFG.assistant_name || "AI 담당자";
+  if (CFG.assistant_placeholder) $("#input").placeholder = CFG.assistant_placeholder;
   const prov = $("#provider");
   for (const o of prov.options) {
     if (!CFG.providers[o.value]) { o.disabled = true; o.textContent += " (없음)"; }
@@ -55,6 +56,7 @@ async function boot() {
     const s = CFG.sheets.find((x) => !x.admin);
     VIEW = i >= 0 ? { type: "form", i } : s ? { type: "sheet", name: s.name } : VIEW;
   }
+  setupChatWidth();
   renderNav();
   renderExamples();
   addMsg("bot", CFG.assistant_hello || "무엇을 도와드릴까요?");
@@ -242,6 +244,46 @@ $("#upload").onchange = async (e) => {
   e.target.value = "";
 };
 
+// ---------- 채팅 패널 폭 ----------
+const WIDTH_KEY = "erp_chat_w";
+function defaultChatWidth() {
+  // 다른 PC(채팅 위주)는 화면 절반 이상, 담당자 PC는 좁게 시작
+  return CFG.is_local ? 400 : Math.max(480, Math.round(window.innerWidth * 0.55));
+}
+function applyChatWidth(w) {
+  const max = Math.max(360, window.innerWidth - 420);
+  w = Math.min(max, Math.max(320, w));
+  document.documentElement.style.setProperty("--chat-w", w + "px");
+  return w;
+}
+function setupChatWidth() {
+  let saved = null;
+  try { saved = Number(localStorage.getItem(WIDTH_KEY)) || null; } catch (e) { saved = null; }
+  applyChatWidth(saved || defaultChatWidth());
+  const bar = $("#chatResize");
+  if (!bar) return;
+  bar.onmousedown = (e) => {
+    e.preventDefault();
+    bar.classList.add("on");
+    document.body.classList.add("resizing");
+    const move = (ev) => applyChatWidth(window.innerWidth - ev.clientX);
+    const up = (ev) => {
+      const w = applyChatWidth(window.innerWidth - ev.clientX);
+      try { localStorage.setItem(WIDTH_KEY, String(w)); } catch (e2) { /* 저장 못 해도 동작 */ }
+      bar.classList.remove("on");
+      document.body.classList.remove("resizing");
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  bar.ondblclick = () => {
+    try { localStorage.removeItem(WIDTH_KEY); } catch (e) { /* 무시 */ }
+    applyChatWidth(defaultChatWidth());
+  };
+}
+
 // ---------- 채팅 ----------
 $("#toggleChat").onclick = () => $(".layout").classList.toggle("nochat");
 for (const b of $("#mode").querySelectorAll("button"))
@@ -283,7 +325,7 @@ function md(src) {
         t += `<tr>${row(lines[i]).map((c) => `<td class="${/^[\d,.\-원%]+$/.test(c) ? "num" : ""}">${inline(c)}</td>`).join("")}</tr>`;
         i++;
       }
-      out += t + "</tbody></table>";
+      out += `<div class="tscroll">${t}</tbody></table></div>`;
       continue;
     }
     if (/^\s*[-*] /.test(l)) {
