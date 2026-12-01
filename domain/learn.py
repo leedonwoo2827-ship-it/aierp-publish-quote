@@ -43,7 +43,7 @@ def options_of(q: dict) -> dict:
     elif body_print:
         m = re.search(r"(\d)도", body_print[0]["세부"] or "")
         sides = int(m.group(1)) if m else 2
-    colors = 2 if (sides or 2) >= 4 else 1
+    colors = 4 if (sides or 2) >= 8 else (2 if (sides or 2) >= 4 else 1)  # 대당 판: 2=1도, 4=2도(내지 4도), 8=컬러 4도
     # 지류: 품명이 잘못 들어간 경우(제본 줄에 지종)도 세부로 찾는다
     paper = None
     for i in _items(q, "본문"):
@@ -110,7 +110,7 @@ def learn(quotes: list[dict], base: dict | None = None) -> tuple[dict, list[str]
     setv("CTP.판", _median([i["단가"] for _, _, i in allit if i["품명"] == "CTP"]), "CTP 줄 단가 중앙값")
     setv("인쇄.표지", _median([i["단가"] for _, _, i in allit if i["구분"] == "표지" and i["품명"] == "인쇄"]), "표지 인쇄 단가 중앙값")
     for fmt in ("46배판", "단행본"):
-        for c in (1, 2):
+        for c in (1, 2, 4):
             v = _median([i["단가"] for q, o, i in allit if i["구분"] == "본문" and i["품명"] in ("인쇄", "내지인쇄")
                          and o["fmt"] == fmt and o["colors"] == c and o["copies"] and o["copies"] > 300])
             setv(f"인쇄.{fmt}.{c}도", v, f"{fmt} {c}도 본문 인쇄 단가 중앙값")

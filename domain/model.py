@@ -41,8 +41,8 @@ def calc_lines(params: dict, *, fmt: str, pages: int, colors: int, copies: int, 
     """줄 단위 견적. 줄 = {구분, 품명, 세부, 수량, 단가, 금액}."""
     if fmt not in FORMATS:
         raise QuoteError(f"판형은 {' / '.join(FORMATS)} 중 하나 (받은 값 {fmt})")
-    if colors not in (1, 2):
-        raise QuoteError("본문 도수는 1 또는 2")
+    if colors not in (1, 2, 4):
+        raise QuoteError("본문 도수는 1, 2, 4 중 하나")
     lines: list[dict] = []
 
     def add(sec, name, detail, qty, unit):
@@ -50,7 +50,7 @@ def calc_lines(params: dict, *, fmt: str, pages: int, colors: int, copies: int, 
                       "금액": round(qty * unit)})
 
     dae = pages / PAGES_PER_DAE
-    sides = 2 * colors                      # 면도수: 1도양면=2, 2도(내지 4도)=4
+    sides = 2 * colors                      # 면도수: 1도 양면=2, 2도 양면(견적서의 '내지 4도')=4, 컬러 4도=8
     small = copies <= p(params, "소량.기준부수")
 
     # ---- 표지 ----
@@ -73,7 +73,11 @@ def calc_lines(params: dict, *, fmt: str, pages: int, colors: int, copies: int, 
         r = runs(copies, p(params, f"연당부수.{fmt}"))
         add("본문", "CTP", "판", math.ceil(dae) * sides, p(params, "CTP.판"))
         qty = math.ceil(dae) * sides if r == 1 else r * sides * dae
-        add("본문", "인쇄", f"{r}연*{sides}도*{dae:g}대", qty, first(params, f"인쇄.{fmt}.{colors}도", f"인쇄.46배판.{colors}도"))
+        if colors == 4:  # 컬러 4도 단가가 없으면 2도 양면 판당 단가로 추정 (판 수는 대당 8장)
+            unit = first(params, f"인쇄.{fmt}.4도", "인쇄.46배판.4도", f"인쇄.{fmt}.2도", "인쇄.46배판.2도")
+        else:
+            unit = first(params, f"인쇄.{fmt}.{colors}도", f"인쇄.46배판.{colors}도")
+        add("본문", "인쇄", f"{r}연*{sides}도*{dae:g}대", qty, unit)
     if small:  # 소량은 여분 방식이 달라 계수를 따로 쓴다
         reams = round(dae * copies / 1000 * p(params, "소량.지류.천부당연") + dae * p(params, "소량.지류.대당여분"), 1)
     else:

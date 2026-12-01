@@ -24,7 +24,7 @@ from .model import FORMATS, QuoteError, calc_lines, summarize
 Pages = Annotated[Optional[int], Field(description="본문 쪽수")]
 Copies = Annotated[Optional[int], Field(description="부수")]
 Fmt = Annotated[Optional[str], Field(description="판형: 46배판 (문제집·교재·수험서) / 단행본. 사용자가 말하지 않았으면 비워 둔다 (도구가 46배판 문제집 기준으로 계산하고 그렇게 밝힌다)")]
-Colors = Annotated[Optional[int], Field(description="본문 도수: 1 (1도 양면, 흑백) / 2 (2도 양면, 내지 4도). 사용자가 말하지 않았으면 비워 둔다 (도구가 1도 기준으로 계산하고 그렇게 밝힌다)")]
+Colors = Annotated[Optional[int], Field(description="본문 도수: 1 (1도 양면, 흑백) / 2 (2도 양면 = 견적서의 '내지 4도') / 4 (컬러, 올컬러). 사용자가 말하지 않았으면 비워 둔다 (도구가 1도 기준으로 계산하고 그렇게 밝힌다)")]
 Paper = Annotated[Optional[str], Field(description="본문 지류 이름 (단가표의 '본문지류.' 뒤 이름). 없으면 가장 많이 쓴 지류")]
 Binding = Annotated[str, Field(description="제본: 무선 / 무선날개")]
 CoverSides = Annotated[str, Field(description="표지 인쇄: 단면 (표1·4) / 양면 (표2·3 인쇄 포함)")]
@@ -119,6 +119,10 @@ def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epo
         notes.append(f"{pages}쪽은 8의 배수가 아니라 마지막 대가 반대로 잡힐 수 있습니다")
     if copies <= prm.get("소량.기준부수", 300):
         notes.append("소량(경인쇄) 방식으로 계산했습니다")
+    if colors == 4 and not any(k.endswith(".4도") and k.startswith("인쇄.") for k in prm):
+        notes.append("추가 코멘트: 단가표에 컬러 4도 단가가 없어 2도 양면 판당 단가를 썼습니다 (판 수는 4도 기준 대당 8장). "
+                     "4도는 학습 데이터가 없으니 업체에 최초 견적을 한 번 받아 견적서 폴더에 넣고 "
+                     "① 견적서 가져오기 → ② 단가 학습을 하면 정확해집니다.")
     try:
         lines = calc_lines(prm, fmt=fmt, pages=pages, colors=colors, copies=copies, paper=paper, binding=binding,
                            cover_sides=cover_sides, coating=coating, epoxy=epoxy, edition=edition, package=package)
