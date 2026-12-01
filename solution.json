@@ -1,103 +1,113 @@
 {
   "slug": "aierp-publish-quote",
-  "title": "출판 견적",
-  "subtitle": "엑셀 한 권 + 옆에 AI 담당자",
-  "workbook": "업무대장.xlsx",
-  "assistant_name": "AI 담당자",
-  "assistant_hello": "요청 대장을 같이 봅니다. '일주일 넘은 요청 뭐 있어?'처럼 물어보세요.",
+  "title": "출판 견적 데스크",
+  "subtitle": "견적 대장 + 옆에 AI 견적 담당자",
+  "port": 8701,
+  "workbook": "출판견적.xlsx",
+  "assistant_name": "AI 견적 담당자",
+  "assistant_hello": "고객이 보낸 문장을 그대로 붙여 넣으세요. 빠진 사양은 제가 묻고, 금액은 단가표로 계산합니다.",
   "assistant_examples": [
-    "일주일 넘게 처리 안 된 요청 보여 줘",
-    "담당자별로 몇 건씩 있어?",
-    "김가온 님 요청 '모니터 교체' 새로 넣어 줘"
+    "A4 200쪽 흑백 500부 무선이면 얼마예요?",
+    "신국판 320쪽 2도 1000부, 인쇄소 세 곳 비교해 줘",
+    "방금 견적 새봄출판 '엑셀 실무'로 저장하고 견적서 파일 만들어 줘",
+    "이번 달 수주율이랑 견적 금액 합계 알려 줘"
   ],
-  "mcp_instructions": "요청 대장(엑셀)을 읽고 계산하는 도구입니다. 숫자는 반드시 도구 결과를 쓰세요.",
+  "mcp_instructions": "출판 견적 대장(엑셀)의 도구입니다. 금액은 반드시 calc_quote 등 도구 결과만 쓰세요.",
   "sheets": [
     {
-      "name": "요청대장",
-      "desc": "요청 한 건 = 한 줄",
-      "key": "번호",
+      "name": "견적대장",
+      "desc": "견적 한 건 = 한 줄. 상태를 바꾸면 대시보드에 바로 반영됩니다",
+      "key": "견적번호",
       "status_column": "상태",
-      "statuses": [
-        "접수",
-        "처리중",
-        "완료",
-        "보류"
-      ],
+      "statuses": ["문의", "견적발송", "수주", "실주", "보류"],
       "columns": [
-        {
-          "name": "번호",
-          "width": 110
-        },
-        {
-          "name": "접수일",
-          "type": "date"
-        },
-        {
-          "name": "요청자"
-        },
-        {
-          "name": "내용",
-          "width": 280
-        },
-        {
-          "name": "담당자"
-        },
-        {
-          "name": "상태"
-        }
+        {"name": "견적번호"}, {"name": "접수일"}, {"name": "고객"}, {"name": "제목"},
+        {"name": "판형"}, {"name": "쪽수"}, {"name": "본문도수"}, {"name": "본문용지"}, {"name": "표지"},
+        {"name": "제본"}, {"name": "후가공"}, {"name": "부수"}, {"name": "인쇄소"},
+        {"name": "견적금액"}, {"name": "부당단가"}, {"name": "상태"}, {"name": "납기"}, {"name": "비고"}
       ]
+    },
+    {
+      "name": "단가표",
+      "desc": "인쇄소별 항목 단가. 여기 숫자를 고치면 계산이 바로 바뀝니다",
+      "key": "코드",
+      "columns": [
+        {"name": "코드"}, {"name": "인쇄소"}, {"name": "구분"}, {"name": "항목"}, {"name": "단가"}, {"name": "단위"},
+        {"name": "최소금액"}, {"name": "건당"}, {"name": "조건"}
+      ]
+    },
+    {
+      "name": "과거견적",
+      "desc": "실제로 받았던 견적 (비교용). 실제금액 = 인쇄소 최종 청구",
+      "key": "견적번호",
+      "status_column": "상태",
+      "statuses": ["수주", "실주"],
+      "columns": [
+        {"name": "견적번호"}, {"name": "접수일"}, {"name": "고객"}, {"name": "제목"},
+        {"name": "판형"}, {"name": "쪽수"}, {"name": "본문도수"}, {"name": "부수"}, {"name": "제본"},
+        {"name": "인쇄소"}, {"name": "견적금액"}, {"name": "실제금액"}, {"name": "부당단가"}, {"name": "상태"}
+      ]
+    },
+    {
+      "name": "거래처",
+      "desc": "고객·인쇄소",
+      "key": "이름",
+      "columns": [{"name": "구분"}, {"name": "이름"}, {"name": "담당자"}, {"name": "연락처"}, {"name": "메모"}]
     }
   ],
   "dashboard": {
     "cards": [
-      {
-        "label": "이번 달 접수",
-        "sheet": "요청대장",
-        "agg": "count",
-        "month_col": "접수일",
-        "this_month": true
-      },
-      {
-        "label": "처리중",
-        "sheet": "요청대장",
-        "agg": "count",
-        "where": {
-          "상태": "처리중"
-        }
-      },
-      {
-        "label": "완료",
-        "sheet": "요청대장",
-        "agg": "count",
-        "where": {
-          "상태": "완료"
-        }
-      }
+      {"label": "최근 30일 견적", "sheet": "견적대장", "agg": "count", "month_col": "접수일", "recent_days": 30, "format": "int"},
+      {"label": "최근 30일 견적 금액", "sheet": "견적대장", "agg": "sum", "column": "견적금액", "month_col": "접수일", "recent_days": 30, "format": "won"},
+      {"label": "수주 금액 (전체)", "sheet": "견적대장", "agg": "sum", "column": "견적금액", "where": {"상태": "수주"}, "format": "won"},
+      {"label": "답 기다리는 견적", "sheet": "견적대장", "agg": "count", "where": {"상태": "견적발송"}},
+      {"label": "평균 부당단가", "sheet": "견적대장", "agg": "avg", "column": "부당단가", "format": "won"}
     ],
     "breakdowns": [
-      {
-        "label": "상태별",
-        "sheet": "요청대장",
-        "by": "상태"
-      },
-      {
-        "label": "담당자별",
-        "sheet": "요청대장",
-        "by": "담당자"
-      }
+      {"label": "상태별 건수", "sheet": "견적대장", "by": "상태"},
+      {"label": "인쇄소별 견적 금액", "sheet": "견적대장", "by": "인쇄소", "value": "견적금액", "agg": "sum", "format": "won"},
+      {"label": "고객별 견적 금액", "sheet": "견적대장", "by": "고객", "value": "견적금액", "agg": "sum", "format": "won"}
     ]
   },
   "forms": [
     {
-      "tool": "stale_requests",
-      "label": "오래된 요청 찾기",
+      "tool": "calc_quote",
+      "label": "견적 계산기",
+      "desc": "AI 없이 본체에서 바로 계산합니다. 옆 AI 담당자도 같은 계산기를 씁니다.",
+      "button": "계산",
       "fields": [
-        {
-          "name": "days",
-          "label": "며칠 이상",
-          "type": "number",
-          "default": 7
-        }
+        {"name": "format", "label": "판형", "options": ["A4", "46배판", "B5", "신국판", "A5"], "default": "A4"},
+        {"name": "pages", "label": "쪽수", "type": "number", "default": 200},
+        {"name": "colors", "label": "본문도수", "type": "number", "default": 1},
+        {"name": "copies", "label": "부수", "type": "number", "default": 500},
+        {"name": "paper", "label": "본문용지", "options": ["백상 80g", "모조 100g", "아트 120g"], "default": "백상 80g"},
+        {"name": "cover", "label": "표지용지", "options": ["스노우 250g", "아르떼 230g"], "default": "스노우 250g"},
+        {"name": "binding", "label": "제본", "options": ["무선", "중철", "양장", "스프링"], "default": "무선"},
+        {"name": "finish", "label": "후가공", "options": ["무광코팅", "유광코팅", "박", "없음"], "default": "무광코팅"},
+        {"name": "printer", "label": "인쇄소", "options": ["가람인쇄", "누리프린팅", "다온피앤피"], "default": "가람인쇄"}
+      ]
+    },
+    {
+      "tool": "compare_printers",
+      "label": "인쇄소 비교",
+      "button": "비교",
+      "fields": [
+        {"name": "format", "label": "판형", "options": ["A4", "46배판", "B5", "신국판", "A5"], "default": "신국판"},
+        {"name": "pages", "label": "쪽수", "type": "number", "default": 320},
+        {"name": "colors", "label": "본문도수", "type": "number", "default": 2},
+        {"name": "copies", "label": "부수", "type": "number", "default": 1000},
+        {"name": "binding", "label": "제본", "options": ["무선", "중철", "양장", "스프링"], "default": "무선"}
+      ]
+    },
+    {
+      "tool": "find_cases",
+      "label": "비슷한 과거 견적",
+      "button": "찾기",
+      "fields": [
+        {"name": "format", "label": "판형", "options": ["A4", "46배판", "B5", "신국판", "A5"], "default": "A4"},
+        {"name": "pages", "label": "쪽수", "type": "number", "default": 200},
+        {"name": "copies", "label": "부수", "type": "number", "default": 500},
+        {"name": "n", "label": "건수", "type": "number", "default": 5}
       ]
     }
   ]

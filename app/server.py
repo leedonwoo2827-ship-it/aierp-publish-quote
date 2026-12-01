@@ -78,8 +78,9 @@ def dashboard():
     cards, breakdowns = [], []
     try:
         for c in d.get("cards", []):
+            since = (dt.date.today() - dt.timedelta(days=c["recent_days"])).isoformat() if c.get("recent_days") else None
             v = store.aggregate(c["sheet"], c.get("agg", "count"), c.get("column"), c.get("where"),
-                                c.get("month_col"), month if c.get("this_month") else None)
+                                c.get("month_col"), month if c.get("this_month") else None, since)
             cards.append({**c, "value": v})
         for b in d.get("breakdowns", []):
             breakdowns.append({**b, "items": store.group_count(b["sheet"], b["by"], b.get("value"), b.get("agg", "count"))})

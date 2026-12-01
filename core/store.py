@@ -194,10 +194,14 @@ def _num(v: Any) -> float:
 
 
 def aggregate(sheet: str, agg: str = "count", column: str | None = None,
-              where: dict | None = None, month_col: str | None = None, month: str | None = None) -> float:
+              where: dict | None = None, month_col: str | None = None, month: str | None = None,
+              since: str | None = None) -> float:
+    """month='YYYY-MM' 이면 그 달만, since='YYYY-MM-DD' 이면 그날 이후만 (month_col 기준)."""
     rows = filter_rows(read(sheet), where)
     if month_col and month:
         rows = [r for r in rows if str(r.get(month_col, "")).startswith(month)]
+    if month_col and since:
+        rows = [r for r in rows if str(r.get(month_col, ""))[:10] >= since]
     if agg == "count":
         return len(rows)
     vals = [_num(r.get(column)) for r in rows]

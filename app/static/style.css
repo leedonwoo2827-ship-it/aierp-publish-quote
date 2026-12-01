@@ -40,6 +40,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
 .btn.primary:disabled { opacity: .5; cursor: default; }
 .btn.ghost { background: transparent; }
+a.btn { color: var(--ink); }
 
 /* layout */
 .layout { display: grid; grid-template-columns: 200px 1fr var(--chat-w); height: calc(100vh - 56px); }
@@ -60,12 +61,12 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .card .label { color: var(--muted); font-size: 12px; }
-.card .value { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.card .value { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
 .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.bar-row { display: grid; grid-template-columns: 110px 1fr 70px; align-items: center; gap: 8px; margin: 6px 0; }
-.bar-row .track { background: var(--chip); border-radius: 999px; height: 10px; overflow: hidden; }
-.bar-row .fill { background: var(--ink); height: 100%; border-radius: 999px; }
-.bar-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar-row { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 10px; margin: 7px 0; }
+.bar-row .track { display: block; background: var(--chip); border-radius: 999px; height: 10px; overflow: hidden; min-width: 40px; }
+.bar-row .fill { display: block; background: var(--ink); height: 100%; border-radius: 999px; }
+.bar-row .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bar-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* table */
@@ -135,8 +136,12 @@ td select { border: none; background: transparent; }
   .layout { grid-template-columns: 160px 1fr var(--chat-w); }
 }
 @media (max-width: 800px) {
+  .top { height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+  .brand .muted { display: none; }
+  .top-actions { flex-wrap: wrap; }
   .layout, .layout.nochat { grid-template-columns: 1fr; height: auto; }
   .side { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px; }
+  .side a { white-space: nowrap; flex-shrink: 0; }
   .side .group { display: none; }
   .chat { min-height: 70vh; border-left: 0; border-top: 1px solid var(--line); }
   .main { padding: 16px; }

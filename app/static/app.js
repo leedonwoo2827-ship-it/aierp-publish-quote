@@ -192,6 +192,7 @@ function renderValue(v) {
     let h = `<table class="kv">`;
     const nested = [];
     for (const [k, x] of Object.entries(v)) {
+      if (k === "ok") continue; // 내부 표시값
       if (x && typeof x === "object") nested.push([k, x]);
       else h += `<tr><td>${esc(k)}</td><td class="${typeof x === "number" ? "num" : ""}">${esc(fmt(x))}</td></tr>`;
     }

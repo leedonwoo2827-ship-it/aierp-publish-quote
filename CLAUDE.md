@@ -17,7 +17,7 @@
 | 바꾸려는 것 | 고칠 파일 |
 |---|---|
 | 열 추가, 상태값, 대시보드 카드, 화면 폼 | `solution.json`. 열을 추가했으면 **`add_column` 도구로 엑셀에도 빈 열을 만들고**, `sample-data/make_sample.py`의 헤더도 맞춘다 |
-| 계산·판정 규칙, 새 도구 | `domain/tools.py` (함수 추가 후 `TOOLS` 목록에 넣는다) |
+| 계산·판정 규칙, 새 도구 | `domain/tools.py` (함수 추가 후 `TOOLS` 목록에 넣는다. 인자 이름은 영문, 한글 설명은 `Field(description=)`) |
 | 업무 절차 | `.claude/skills/*/SKILL.md` |
 
 - `core/`, `app/`, `mcp_server/`는 공통 엔진입니다. 꼭 필요할 때만 고치고, 고쳤다면 그 사실을 알려 주세요.
