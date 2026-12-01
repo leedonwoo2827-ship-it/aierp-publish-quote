@@ -99,6 +99,8 @@ def get_config(request: Request):
         cfg["sheets"] = [s for s in cfg["sheets"] if not s.get("admin")]
         cfg["forms"] = [f for f in cfg.get("forms", []) if not f.get("admin")]
         cfg["dashboard"] = {k: [c for c in v if c.get("sheet") not in hidden] for k, v in cfg.get("dashboard", {}).items()}
+        # 보여 줄 카드가 하나도 없거나 설정이 대시보드를 관리 전용으로 두면 대시보드 메뉴 자체를 숨긴다
+        cfg["hide_dashboard"] = cfg.get("dashboard_admin", False) or not any(cfg["dashboard"].values())
     return cfg
 
 

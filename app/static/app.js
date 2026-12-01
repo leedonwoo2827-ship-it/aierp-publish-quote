@@ -49,6 +49,12 @@ async function boot() {
     for (const el of document.querySelectorAll(".top-actions label, .top-actions a")) el.remove(); // 엑셀 올리기·받기는 이 PC에서만
     $("#providerNote").textContent = "공유 PC의 AI로 답합니다";
   }
+  if (CFG.hide_dashboard) {
+    // 대시보드가 없으면 첫 메뉴(시트 또는 폼)로 시작
+    const i = (CFG.forms || []).findIndex((f) => !f.admin);
+    const s = CFG.sheets.find((x) => !x.admin);
+    VIEW = i >= 0 ? { type: "form", i } : s ? { type: "sheet", name: s.name } : VIEW;
+  }
   renderNav();
   renderExamples();
   addMsg("bot", CFG.assistant_hello || "무엇을 도와드릴까요?");
@@ -60,7 +66,7 @@ function renderNav() {
   const link = (v, label) => `<a data-v='${esc(JSON.stringify(v))}'>${esc(label)}</a>`;
   const sheets = CFG.sheets.map((s) => [s, link({ type: "sheet", name: s.name }, s.label || s.name)]);
   const forms = (CFG.forms || []).map((f, i) => [f, link({ type: "form", i }, f.label)]);
-  let h = link({ type: "dashboard" }, "대시보드");
+  let h = CFG.hide_dashboard ? "" : link({ type: "dashboard" }, "대시보드");
   const userSheets = sheets.filter(([x]) => !x.admin), userForms = forms.filter(([x]) => !x.admin);
   if (userSheets.length) h += `<div class="group">대장</div>` + userSheets.map(([, a]) => a).join("");
   if (userForms.length) h += `<div class="group">도구</div>` + userForms.map(([, a]) => a).join("");
@@ -245,11 +251,20 @@ for (const b of $("#mode").querySelectorAll("button"))
     if (MODE === "fix") toast("고치기 모드: 시작 전에 git 스냅샷과 데이터 백업을 남깁니다");
   };
 
-function renderExamples() {
-  $("#examples").innerHTML = (CFG.assistant_examples || []).map((x) => `<button type="button">${esc(x)}</button>`).join("");
+function renderExamples(list) {
+  $("#examples").innerHTML = (list || CFG.assistant_examples || []).map((x) => `<button type="button">${esc(x)}</button>`).join("");
+  // 추천 질문은 누르면 바로 보낸다
   $("#examples").onclick = (e) => {
-    if (e.target.tagName === "BUTTON") { $("#input").value = e.target.textContent; $("#input").focus(); }
+    if (e.target.tagName === "BUTTON" && !BUSY) send(e.target.textContent);
   };
+}
+
+// AI 답 끝의 "**다음 질문**" 목록을 떼어 내 버튼으로 바꾼다
+function takeSuggestions(text) {
+  const m = String(text).match(/\n?\s*(?:#+\s*)?\**다음 질문\**\s*:?\s*\n((?:\s*[-*]\s+.+\n?)+)\s*$/);
+  if (!m) return { body: text, next: null };
+  const next = m[1].split("\n").map((l) => l.replace(/^\s*[-*]\s+/, "").trim()).filter(Boolean);
+  return { body: text.slice(0, m.index).trimEnd(), next };
 }
 
 function md(src) {
@@ -336,7 +351,11 @@ async function send(text) {
         buf = buf.slice(k + 2);
         let ev;
         try { ev = JSON.parse(chunk); } catch { continue; }
-        if (ev.kind === "text") addMsg("bot", ev.text);
+        if (ev.kind === "text") {
+          const { body, next } = takeSuggestions(ev.text);
+          if (body.trim()) addMsg("bot", body);
+          if (next && next.length) renderExamples(next);
+        }
         else if (ev.kind === "tool") addTool(ev.name, ev.input);
         else if (ev.kind === "info") addMsg("info", ev.text);
         else if (ev.kind === "error") addMsg("error", ev.text);
