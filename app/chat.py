@@ -68,13 +68,13 @@ def providers() -> dict:
 
 # ---------- MCP 런타임 설정 ----------
 
-def mcp_config_file() -> Path:
-    """현재 파이썬(venv)으로 이 솔루션의 MCP 서버를 띄우는 설정을 만든다."""
+def mcp_config_file(role: str = "local") -> Path:
+    """현재 파이썬(venv)으로 이 솔루션의 MCP 서버를 띄우는 설정을 만든다. role=remote 면 관리 도구 없음."""
     RUNTIME.mkdir(parents=True, exist_ok=True)
     cfg = {"mcpServers": {"erp": {"command": sys.executable,
                                    "args": [str(ROOT / "mcp_server" / "server.py")],
-                                   "env": {"PYTHONIOENCODING": "utf-8"}}}}
-    p = RUNTIME / "mcp.json"
+                                   "env": {"PYTHONIOENCODING": "utf-8", "ERP_ROLE": role}}}}
+    p = RUNTIME / f"mcp_{role}.json"
     p.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     return p
 
@@ -109,9 +109,9 @@ MODE_NOTE = {
 }
 
 
-def _claude_args(session: dict, mode: str) -> list[str]:
+def _claude_args(session: dict, mode: str, role: str = "local") -> list[str]:
     args = ["-p", "--output-format", "stream-json", "--verbose",
-            "--mcp-config", str(mcp_config_file()), "--strict-mcp-config",
+            "--mcp-config", str(mcp_config_file(role)), "--strict-mcp-config",
             "--allowedTools", *(FIX_TOOLS if mode == "fix" else ASK_TOOLS)]
     if mode == "fix":
         args += ["--permission-mode", "acceptEdits"]
@@ -122,18 +122,20 @@ def _claude_args(session: dict, mode: str) -> list[str]:
     return args
 
 
-def _codex_args(session: dict, mode: str) -> list[str]:
+def _codex_args(session: dict, mode: str, role: str = "local") -> list[str]:
     mcp_py = str(ROOT / "mcp_server" / "server.py").replace("\\", "/")
     py = sys.executable.replace("\\", "/")
     conf = ["-c", f'mcp_servers.erp.command="{py}"',
-            "-c", f'mcp_servers.erp.args=["{mcp_py}"]']
+            "-c", f'mcp_servers.erp.args=["{mcp_py}"]',
+            "-c", f'mcp_servers.erp.env={{ERP_ROLE="{role}", PYTHONIOENCODING="utf-8"}}']
     sandbox = ["-s", "workspace-write"] if mode == "fix" else ["-s", "read-only"]
     if session["started"] and session.get("id"):
         return ["exec", "resume", session["id"], "--json", "--skip-git-repo-check", *conf, "-"]
     return ["exec", "--json", "--skip-git-repo-check", *sandbox, *conf, "-"]
 
 
-def run_chat(message: str, session_key: str, provider: str = "claude", mode: str = "ask") -> Iterator[dict]:
+def run_chat(message: str, session_key: str, provider: str = "claude", mode: str = "ask",
+             role: str = "local") -> Iterator[dict]:
     """채팅 한 번. 화면에 보낼 이벤트를 차례로 내보낸다: text / tool / info / error / done."""
     cmd = claude_cmd() if provider == "claude" else codex_cmd()
     if not cmd:
@@ -149,7 +151,7 @@ def run_chat(message: str, session_key: str, provider: str = "claude", mode: str
     if mode == "fix":
         yield {"kind": "info", "text": "고치기 전 저장: " + snapshot_before_fix()}
 
-    args = _claude_args(sess, mode) if provider == "claude" else _codex_args(sess, mode)
+    args = _claude_args(sess, mode, role) if provider == "claude" else _codex_args(sess, mode, role)
     prompt = f"{MODE_NOTE.get(mode, '')}\n\n{message}"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     try:

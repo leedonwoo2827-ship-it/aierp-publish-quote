@@ -21,6 +21,19 @@ def workbook_path(cfg: dict | None = None) -> Path:
     return DATA_DIR / cfg["workbook"]
 
 
+def admin_tools(cfg: dict | None = None) -> set[str]:
+    """관리자(서버를 켠 PC)만 쓰는 도구: solution.json 의 admin_tools + admin 표시된 폼의 도구."""
+    cfg = cfg or load_config()
+    names = set(cfg.get("admin_tools", [])) | {"add_column"}
+    names |= {f["tool"] for f in cfg.get("forms", []) if f.get("admin")}
+    return names
+
+
+def admin_sheets(cfg: dict | None = None) -> set[str]:
+    cfg = cfg or load_config()
+    return {s["name"] for s in cfg["sheets"] if s.get("admin")}
+
+
 def sheet_cfg(name: str, cfg: dict | None = None) -> dict:
     cfg = cfg or load_config()
     for s in cfg["sheets"]:

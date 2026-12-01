@@ -46,6 +46,7 @@ async function boot() {
   if (!CFG.is_local) {
     // 원격 접속: 고치기는 이 PC에서만
     $('#mode [data-mode="fix"]').remove();
+    for (const el of document.querySelectorAll(".top-actions label, .top-actions a")) el.remove(); // 엑셀 올리기·받기는 이 PC에서만
     $("#providerNote").textContent = "공유 PC의 AI로 답합니다";
   }
   renderNav();
@@ -56,11 +57,18 @@ async function boot() {
 
 function renderNav() {
   const nav = $("#nav");
-  let h = `<a data-v='{"type":"dashboard"}'>대시보드</a><div class="group">대장</div>`;
-  for (const s of CFG.sheets) h += `<a data-v='${esc(JSON.stringify({ type: "sheet", name: s.name }))}'>${esc(s.label || s.name)}</a>`;
-  if ((CFG.forms || []).length) {
-    h += `<div class="group">도구</div>`;
-    CFG.forms.forEach((f, i) => (h += `<a data-v='${esc(JSON.stringify({ type: "form", i }))}'>${esc(f.label)}</a>`));
+  const link = (v, label) => `<a data-v='${esc(JSON.stringify(v))}'>${esc(label)}</a>`;
+  const sheets = CFG.sheets.map((s) => [s, link({ type: "sheet", name: s.name }, s.label || s.name)]);
+  const forms = (CFG.forms || []).map((f, i) => [f, link({ type: "form", i }, f.label)]);
+  let h = link({ type: "dashboard" }, "대시보드");
+  const userSheets = sheets.filter(([x]) => !x.admin), userForms = forms.filter(([x]) => !x.admin);
+  if (userSheets.length) h += `<div class="group">대장</div>` + userSheets.map(([, a]) => a).join("");
+  if (userForms.length) h += `<div class="group">도구</div>` + userForms.map(([, a]) => a).join("");
+  const admin = [...sheets, ...forms].filter(([x]) => x.admin);
+  if (admin.length) {
+    const cur = esc(JSON.stringify(VIEW));
+    const open = admin.some(([, a]) => a.includes(cur));
+    h += `<details class="admin" ${open ? "open" : ""}><summary>관리 (이 PC 전용)</summary>${admin.map(([, a]) => a).join("")}</details>`;
   }
   nav.innerHTML = h;
   nav.onclick = (e) => {

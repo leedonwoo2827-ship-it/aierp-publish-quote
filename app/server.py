@@ -27,7 +27,7 @@ from pydantic import BaseModel  # noqa: E402
 
 from app import chat  # noqa: E402
 from core import store  # noqa: E402
-from core.config import load_config, workbook_path  # noqa: E402
+from core.config import admin_sheets, admin_tools, load_config, workbook_path  # noqa: E402
 from core.tools_common import COMMON_TOOLS  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
@@ -94,11 +94,22 @@ def get_config(request: Request):
     cfg["providers"] = chat.providers()
     cfg["session"] = str(uuid.uuid4())
     cfg["is_local"] = is_local(request)
+    if not cfg["is_local"]:  # 다른 PC에는 관리 메뉴를 아예 보내지 않는다
+        hidden = admin_sheets()
+        cfg["sheets"] = [s for s in cfg["sheets"] if not s.get("admin")]
+        cfg["forms"] = [f for f in cfg.get("forms", []) if not f.get("admin")]
+        cfg["dashboard"] = {k: [c for c in v if c.get("sheet") not in hidden] for k, v in cfg.get("dashboard", {}).items()}
     return cfg
 
 
+def _need_admin_sheet(name: str, request: Request):
+    if not is_local(request) and name in admin_sheets():
+        raise HTTPException(403, "관리 시트는 서버를 켠 PC에서만 볼 수 있습니다")
+
+
 @app.get("/api/sheet/{name}")
-def get_sheet(name: str, q: str = "", where: str = ""):
+def get_sheet(name: str, request: Request, q: str = "", where: str = ""):
+    _need_admin_sheet(name, request)
     try:
         rows = store.filter_rows(store.read(name), json.loads(where) if where else None, q or None)
     except Exception as e:
@@ -114,6 +125,7 @@ class RowChange(BaseModel):
 @app.post("/api/sheet/{name}/row")
 def post_row(name: str, body: RowChange, request: Request):
     _need_edit(request)
+    _need_admin_sheet(name, request)
     try:
         store.backup("edit")
         return store.update_row(name, body.key, body.changes)
@@ -122,9 +134,12 @@ def post_row(name: str, body: RowChange, request: Request):
 
 
 @app.get("/api/dashboard")
-def dashboard():
+def dashboard(request: Request):
     cfg = load_config()
     d = cfg.get("dashboard", {})
+    if not is_local(request):  # 다른 PC에는 관리 시트 숫자를 보내지 않는다
+        hidden = admin_sheets(cfg)
+        d = {k: [c for c in v if c.get("sheet") not in hidden] for k, v in d.items()}
     month = dt.date.today().strftime("%Y-%m")
     cards, breakdowns = [], []
     try:
@@ -145,7 +160,9 @@ class ToolCall(BaseModel):
 
 
 @app.post("/api/tool/{name}")
-def call_tool(name: str, body: ToolCall):
+def call_tool(name: str, body: ToolCall, request: Request):
+    if not is_local(request) and name in admin_tools():
+        raise HTTPException(403, "관리 도구는 서버를 켠 PC에서만 쓸 수 있습니다")
     tools = {**{f.__name__: f for f in COMMON_TOOLS}, **_domain_tools()}
     if name not in tools:
         raise HTTPException(404, f"없는 도구: {name}")
@@ -200,7 +217,9 @@ async def upload(request: Request, file: UploadFile = File(...)):
 
 
 @app.get("/api/download")
-def download():
+def download(request: Request):
+    if not is_local(request) and admin_sheets():
+        raise HTTPException(403, "통합문서 받기는 서버를 켠 PC에서만 됩니다 (관리 시트 포함)")
     p = workbook_path()
     if not p.exists():
         raise HTTPException(404, "데이터 파일이 없습니다")
@@ -225,7 +244,7 @@ def post_chat(body: ChatBody, request: Request):
         if body.mode == "fix" and not local:
             note = {"kind": "info", "text": "원격 접속이라 고치기 대신 묻기로 진행합니다"}
             yield f"data: {json.dumps(note, ensure_ascii=False)}\n\n"
-        for ev in chat.run_chat(body.message, body.session, body.provider, mode):
+        for ev in chat.run_chat(body.message, body.session, body.provider, mode, "local" if local else "remote"):
             yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
     return StreamingResponse(gen(), media_type="text/event-stream")
 

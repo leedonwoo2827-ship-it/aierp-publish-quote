@@ -20,12 +20,73 @@
       "desc": "가견적 한 건 = 한 줄. 최종 견적서를 받으면 상태를 '최종견적', 기안을 올리면 '기안완료'로",
       "key": "견적번호",
       "status_column": "상태",
-      "statuses": ["가견적", "최종견적", "기안완료", "보류"],
+      "statuses": [
+        "가견적",
+        "최종견적",
+        "기안완료",
+        "보류"
+      ],
       "columns": [
-        {"name": "견적번호"}, {"name": "접수일"}, {"name": "요청"}, {"name": "제목"},
-        {"name": "판형"}, {"name": "쪽수"}, {"name": "도수"}, {"name": "부수"}, {"name": "지류"}, {"name": "제본"},
-        {"name": "표지"}, {"name": "코팅"}, {"name": "에폭시"}, {"name": "편집"}, {"name": "표지패키지"},
-        {"name": "총계"}, {"name": "부가세"}, {"name": "부당단가"}, {"name": "상태"}, {"name": "비고"}
+        {
+          "name": "견적번호"
+        },
+        {
+          "name": "접수일"
+        },
+        {
+          "name": "요청"
+        },
+        {
+          "name": "제목"
+        },
+        {
+          "name": "판형"
+        },
+        {
+          "name": "쪽수"
+        },
+        {
+          "name": "도수"
+        },
+        {
+          "name": "부수"
+        },
+        {
+          "name": "지류"
+        },
+        {
+          "name": "제본"
+        },
+        {
+          "name": "표지"
+        },
+        {
+          "name": "코팅"
+        },
+        {
+          "name": "에폭시"
+        },
+        {
+          "name": "편집"
+        },
+        {
+          "name": "표지패키지"
+        },
+        {
+          "name": "총계"
+        },
+        {
+          "name": "부가세"
+        },
+        {
+          "name": "부당단가"
+        },
+        {
+          "name": "상태"
+        },
+        {
+          "name": "비고"
+        }
       ]
     },
     {
@@ -34,115 +95,454 @@
       "desc": "세트별 도서 목록. 정가 칸에 직전판 가격이나 희망 가격을 적으면 '원가율표'에서 부수안별 원가율이 나옵니다",
       "key": "번호",
       "columns": [
-        {"name": "번호"}, {"name": "세트"}, {"name": "도서"}, {"name": "쪽수"}, {"name": "정가"},
-        {"name": "판형"}, {"name": "도수"}, {"name": "지류"}, {"name": "제본"}, {"name": "표지"}, {"name": "코팅"},
-        {"name": "에폭시"}, {"name": "편집"}, {"name": "표지패키지"}, {"name": "비고"}
+        {
+          "name": "번호"
+        },
+        {
+          "name": "세트"
+        },
+        {
+          "name": "도서"
+        },
+        {
+          "name": "쪽수"
+        },
+        {
+          "name": "정가"
+        },
+        {
+          "name": "판형"
+        },
+        {
+          "name": "도수"
+        },
+        {
+          "name": "지류"
+        },
+        {
+          "name": "제본"
+        },
+        {
+          "name": "표지"
+        },
+        {
+          "name": "코팅"
+        },
+        {
+          "name": "에폭시"
+        },
+        {
+          "name": "편집"
+        },
+        {
+          "name": "표지패키지"
+        },
+        {
+          "name": "비고"
+        }
       ]
     },
     {
       "name": "단가표",
       "desc": "견적서에서 학습한 단가·계수 ('② 단가 학습'을 누르면 새로 씀). 값을 직접 고쳐도 계산에 바로 반영",
       "key": "코드",
-      "columns": [{"name": "코드"}, {"name": "구분"}, {"name": "값"}, {"name": "설명"}]
+      "columns": [
+        {
+          "name": "코드"
+        },
+        {
+          "name": "구분"
+        },
+        {
+          "name": "값"
+        },
+        {
+          "name": "설명"
+        }
+      ],
+      "admin": true
     },
     {
       "name": "과거견적",
       "desc": "업체 견적서에서 가져온 견적 ('① 견적서 가져오기'로 채움)",
       "key": "견적번호",
       "columns": [
-        {"name": "견적번호"}, {"name": "견적일"}, {"name": "제목"}, {"name": "판형"}, {"name": "쪽수"}, {"name": "도수"},
-        {"name": "부수"}, {"name": "지류"}, {"name": "제본"}, {"name": "표지"}, {"name": "코팅"}, {"name": "에폭시"},
-        {"name": "편집"}, {"name": "표지패키지"}, {"name": "총계"}, {"name": "부당단가"}, {"name": "원판형"},
-        {"name": "출처"}, {"name": "시트"}
-      ]
+        {
+          "name": "견적번호"
+        },
+        {
+          "name": "견적일"
+        },
+        {
+          "name": "제목"
+        },
+        {
+          "name": "판형"
+        },
+        {
+          "name": "쪽수"
+        },
+        {
+          "name": "도수"
+        },
+        {
+          "name": "부수"
+        },
+        {
+          "name": "지류"
+        },
+        {
+          "name": "제본"
+        },
+        {
+          "name": "표지"
+        },
+        {
+          "name": "코팅"
+        },
+        {
+          "name": "에폭시"
+        },
+        {
+          "name": "편집"
+        },
+        {
+          "name": "표지패키지"
+        },
+        {
+          "name": "총계"
+        },
+        {
+          "name": "부당단가"
+        },
+        {
+          "name": "원판형"
+        },
+        {
+          "name": "출처"
+        },
+        {
+          "name": "시트"
+        }
+      ],
+      "admin": true
     },
     {
       "name": "견적항목",
       "desc": "과거견적의 줄 단위 항목 (구분·품명·세부·수량·단가·금액)",
       "key": null,
       "columns": [
-        {"name": "견적번호"}, {"name": "구분"}, {"name": "품명"}, {"name": "세부"}, {"name": "수량"}, {"name": "단가"}, {"name": "금액"}
-      ]
+        {
+          "name": "견적번호"
+        },
+        {
+          "name": "구분"
+        },
+        {
+          "name": "품명"
+        },
+        {
+          "name": "세부"
+        },
+        {
+          "name": "수량"
+        },
+        {
+          "name": "단가"
+        },
+        {
+          "name": "금액"
+        }
+      ],
+      "admin": true
     }
   ],
   "dashboard": {
     "cards": [
-      {"label": "과거 견적 (가져온 것)", "sheet": "과거견적", "agg": "count", "format": "int"},
-      {"label": "과거 견적 총액", "sheet": "과거견적", "agg": "sum", "column": "총계", "format": "won"},
-      {"label": "평균 부당단가", "sheet": "과거견적", "agg": "avg", "column": "부당단가", "format": "won"},
-      {"label": "진행 중 가견적", "sheet": "견적대장", "agg": "count", "where": {"상태": "가견적"}},
-      {"label": "최근 30일 가견적", "sheet": "견적대장", "agg": "count", "month_col": "접수일", "recent_days": 30}
+      {
+        "label": "과거 견적 (가져온 것)",
+        "sheet": "과거견적",
+        "agg": "count",
+        "format": "int"
+      },
+      {
+        "label": "과거 견적 총액",
+        "sheet": "과거견적",
+        "agg": "sum",
+        "column": "총계",
+        "format": "won"
+      },
+      {
+        "label": "평균 부당단가",
+        "sheet": "과거견적",
+        "agg": "avg",
+        "column": "부당단가",
+        "format": "won"
+      },
+      {
+        "label": "진행 중 가견적",
+        "sheet": "견적대장",
+        "agg": "count",
+        "where": {
+          "상태": "가견적"
+        }
+      },
+      {
+        "label": "최근 30일 가견적",
+        "sheet": "견적대장",
+        "agg": "count",
+        "month_col": "접수일",
+        "recent_days": 30
+      },
+      {
+        "label": "견적대장 총액",
+        "sheet": "견적대장",
+        "agg": "sum",
+        "column": "총계",
+        "format": "won"
+      }
     ],
     "breakdowns": [
-      {"label": "과거 견적 — 제목별 총액", "sheet": "과거견적", "by": "제목", "value": "총계", "agg": "sum", "format": "won"},
-      {"label": "과거 견적 — 신간/재쇄", "sheet": "과거견적", "by": "편집"},
-      {"label": "견적대장 — 상태별", "sheet": "견적대장", "by": "상태"}
+      {
+        "label": "과거 견적 — 제목별 총액",
+        "sheet": "과거견적",
+        "by": "제목",
+        "value": "총계",
+        "agg": "sum",
+        "format": "won"
+      },
+      {
+        "label": "과거 견적 — 신간/재쇄",
+        "sheet": "과거견적",
+        "by": "편집"
+      },
+      {
+        "label": "견적대장 — 상태별",
+        "sheet": "견적대장",
+        "by": "상태"
+      }
     ]
   },
   "forms": [
     {
-      "tool": "calc_quote", "label": "견적 계산기", "button": "계산",
+      "tool": "calc_quote",
+      "label": "견적 계산기",
+      "button": "계산",
       "desc": "AI 없이 본체에서 바로 계산합니다. 지류·코팅을 비우면 가장 많이 쓴 것으로 계산합니다.",
       "fields": [
-        {"name": "pages", "label": "쪽수", "type": "number", "default": 312},
-        {"name": "copies", "label": "부수", "type": "number", "default": 900},
-        {"name": "fmt", "label": "판형", "options": ["46배판", "단행본"], "default": "46배판"},
-        {"name": "colors", "label": "본문 도수", "type": "number", "default": 1},
-        {"name": "paper", "label": "본문 지류 (비우면 기본)", "placeholder": "단가표의 지류 이름"},
-        {"name": "binding", "label": "제본", "options": ["무선", "무선날개"], "default": "무선"},
-        {"name": "cover_sides", "label": "표지 인쇄", "options": ["단면", "양면"], "default": "단면"},
-        {"name": "coating", "label": "코팅 (비우면 기본)", "placeholder": "단가표의 코팅 이름"},
-        {"name": "edition", "label": "신간/재쇄", "options": ["신간", "재쇄"], "default": "신간"},
-        {"name": "package", "label": "표지 패키지", "options": ["전체", "기본", "없음"], "default": "기본"}
+        {
+          "name": "pages",
+          "label": "쪽수",
+          "type": "number",
+          "default": 312
+        },
+        {
+          "name": "copies",
+          "label": "부수",
+          "type": "number",
+          "default": 900
+        },
+        {
+          "name": "fmt",
+          "label": "판형",
+          "options": [
+            "46배판",
+            "단행본"
+          ],
+          "default": "46배판"
+        },
+        {
+          "name": "colors",
+          "label": "본문 도수",
+          "type": "number",
+          "default": 1
+        },
+        {
+          "name": "paper",
+          "label": "본문 지류 (비우면 기본)",
+          "placeholder": "단가표의 지류 이름"
+        },
+        {
+          "name": "binding",
+          "label": "제본",
+          "options": [
+            "무선",
+            "무선날개"
+          ],
+          "default": "무선"
+        },
+        {
+          "name": "cover_sides",
+          "label": "표지 인쇄",
+          "options": [
+            "단면",
+            "양면"
+          ],
+          "default": "단면"
+        },
+        {
+          "name": "coating",
+          "label": "코팅 (비우면 기본)",
+          "placeholder": "단가표의 코팅 이름"
+        },
+        {
+          "name": "edition",
+          "label": "신간/재쇄",
+          "options": [
+            "신간",
+            "재쇄"
+          ],
+          "default": "신간"
+        },
+        {
+          "name": "package",
+          "label": "표지 패키지",
+          "options": [
+            "전체",
+            "기본",
+            "없음"
+          ],
+          "default": "기본"
+        }
       ]
     },
     {
-      "tool": "compare_copies", "label": "부수별 비교", "button": "비교",
+      "tool": "compare_copies",
+      "label": "부수별 비교",
+      "button": "비교",
       "fields": [
-        {"name": "pages", "label": "쪽수", "type": "number", "default": 312},
-        {"name": "copies_list", "label": "부수안", "default": "400,800,900"},
-        {"name": "colors", "label": "본문 도수", "type": "number", "default": 1},
-        {"name": "edition", "label": "신간/재쇄", "options": ["신간", "재쇄"], "default": "신간"},
-        {"name": "package", "label": "표지 패키지", "options": ["전체", "기본", "없음"], "default": "기본"}
+        {
+          "name": "pages",
+          "label": "쪽수",
+          "type": "number",
+          "default": 312
+        },
+        {
+          "name": "copies_list",
+          "label": "부수안",
+          "default": "400,800,900"
+        },
+        {
+          "name": "colors",
+          "label": "본문 도수",
+          "type": "number",
+          "default": 1
+        },
+        {
+          "name": "edition",
+          "label": "신간/재쇄",
+          "options": [
+            "신간",
+            "재쇄"
+          ],
+          "default": "신간"
+        },
+        {
+          "name": "package",
+          "label": "표지 패키지",
+          "options": [
+            "전체",
+            "기본",
+            "없음"
+          ],
+          "default": "기본"
+        }
       ]
     },
     {
-      "tool": "cost_rate", "label": "원가율표", "button": "계산",
+      "tool": "cost_rate",
+      "label": "원가율표",
+      "button": "계산",
       "desc": "원가분석 시트의 세트를 부수안별로 계산합니다. 정가는 원가분석 시트에서 입력하세요.",
       "fields": [
-        {"name": "set_name", "label": "세트", "default": "자격시험 1차 세트"},
-        {"name": "copies_list", "label": "부수안", "default": "400,800,900"}
+        {
+          "name": "set_name",
+          "label": "세트",
+          "default": "자격시험 1차 세트"
+        },
+        {
+          "name": "copies_list",
+          "label": "부수안",
+          "default": "400,800,900"
+        }
       ]
     },
     {
-      "tool": "export_cost_rate", "label": "원가율표 엑셀로", "button": "엑셀 만들기",
+      "tool": "export_cost_rate",
+      "label": "원가율표 엑셀로",
+      "button": "엑셀 만들기",
       "fields": [
-        {"name": "set_name", "label": "세트", "default": "자격시험 1차 세트"},
-        {"name": "copies_list", "label": "부수안", "default": "400,800,900"}
-      ]
+        {
+          "name": "set_name",
+          "label": "세트",
+          "default": "자격시험 1차 세트"
+        },
+        {
+          "name": "copies_list",
+          "label": "부수안",
+          "default": "400,800,900"
+        }
+      ],
+      "admin": true
     },
     {
-      "tool": "find_cases", "label": "비슷한 과거 견적", "button": "찾기",
+      "tool": "find_cases",
+      "label": "비슷한 과거 견적",
+      "button": "찾기",
       "fields": [
-        {"name": "pages", "label": "쪽수", "type": "number", "default": 312},
-        {"name": "copies", "label": "부수", "type": "number", "default": 900},
-        {"name": "title", "label": "제목 일부 (선택)"}
-      ]
+        {
+          "name": "pages",
+          "label": "쪽수",
+          "type": "number",
+          "default": 312
+        },
+        {
+          "name": "copies",
+          "label": "부수",
+          "type": "number",
+          "default": 900
+        },
+        {
+          "name": "title",
+          "label": "제목 일부 (선택)"
+        }
+      ],
+      "admin": true
     },
     {
-      "tool": "import_quotes", "label": "① 견적서 가져오기", "button": "가져오기",
+      "tool": "import_quotes",
+      "label": "① 견적서 가져오기",
+      "button": "가져오기",
       "desc": "업체 견적서 엑셀을 폴더에 모아 두고 누르세요. 과거견적·견적항목 시트를 새로 채웁니다 (연락처·사업자번호는 읽지 않음).",
-      "fields": [{"name": "folder", "label": "견적서 폴더", "default": "_context/실자료/견적서"}]
+      "fields": [
+        {
+          "name": "folder",
+          "label": "견적서 폴더",
+          "default": "_context/실자료/견적서"
+        }
+      ],
+      "admin": true
     },
     {
-      "tool": "learn_prices", "label": "② 단가 학습", "button": "학습",
+      "tool": "learn_prices",
+      "label": "② 단가 학습",
+      "button": "학습",
       "desc": "과거견적에서 단가(중앙값)와 계수(최소제곱)를 뽑아 단가표를 새로 쓰고, 바로 재현 시험을 돌립니다.",
-      "fields": []
+      "fields": [],
+      "admin": true
     },
     {
-      "tool": "backtest_prices", "label": "③ 재현 시험", "button": "시험",
+      "tool": "backtest_prices",
+      "label": "③ 재현 시험",
+      "button": "시험",
       "desc": "과거견적 전부를 지금 단가표로 다시 계산해 실제 총계와 얼마나 맞는지 봅니다.",
-      "fields": []
+      "fields": [],
+      "admin": true
     }
+  ],
+  "admin_tools": [
+    "import_quotes",
+    "learn_prices",
+    "backtest_prices"
   ]
 }
