@@ -260,31 +260,19 @@
   "dashboard": {
     "cards": [
       {
-        "label": "과거 견적 (가져온 것)",
-        "sheet": "과거견적",
-        "agg": "count",
-        "format": "int"
-      },
-      {
-        "label": "과거 견적 총액",
-        "sheet": "과거견적",
-        "agg": "sum",
-        "column": "총계",
-        "format": "won"
-      },
-      {
-        "label": "평균 부당단가",
-        "sheet": "과거견적",
-        "agg": "avg",
-        "column": "부당단가",
-        "format": "won"
-      },
-      {
         "label": "진행 중 가견적",
         "sheet": "견적대장",
         "agg": "count",
         "where": {
           "상태": "가견적"
+        }
+      },
+      {
+        "label": "기안 대기 (최종견적)",
+        "sheet": "견적대장",
+        "agg": "count",
+        "where": {
+          "상태": "최종견적"
         }
       },
       {
@@ -295,27 +283,13 @@
         "recent_days": 30
       },
       {
-        "label": "견적대장 총액",
-        "sheet": "견적대장",
-        "agg": "sum",
-        "column": "총계",
-        "format": "won"
+        "label": "학습에 쓴 과거 견적",
+        "sheet": "과거견적",
+        "agg": "count",
+        "format": "int"
       }
     ],
     "breakdowns": [
-      {
-        "label": "과거 견적 — 제목별 총액",
-        "sheet": "과거견적",
-        "by": "제목",
-        "value": "총계",
-        "agg": "sum",
-        "format": "won"
-      },
-      {
-        "label": "과거 견적 — 신간/재쇄",
-        "sheet": "과거견적",
-        "by": "편집"
-      },
       {
         "label": "견적대장 — 상태별",
         "sheet": "견적대장",
