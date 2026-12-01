@@ -24,6 +24,16 @@ RUNTIME = DATA_DIR / "_runtime"
 _sessions: dict[str, dict] = {}  # 화면 세션키 -> {provider, id, started}
 
 
+def log_chat(who: str, provider: str, mode: str, message: str) -> None:
+    """누가 무엇을 물었는지 남긴다 (data/_runtime/chat_log.tsv)."""
+    import datetime as _dt
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    clean = " ".join(message.split())[:500]
+    line = "\t".join([_dt.datetime.now().isoformat(timespec="seconds"), who, provider, mode, clean])
+    with open(RUNTIME / "chat_log.tsv", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
 # ---------- 실행 파일 찾기 ----------
 
 def _npm_dir() -> Path | None:

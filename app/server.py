@@ -1,4 +1,12 @@
-"""ERP 본체 + 옆 채팅 패널 웹 서버 (이 PC 전용, 127.0.0.1)."""
+"""ERP 본체 + 옆 채팅 패널 웹 서버.
+
+기본은 이 PC 전용(127.0.0.1). `--lan` 이면 사내망에 연다:
+- 다른 PC는 브라우저로 http://이PC주소:포트 에 접속해 화면을 보고 채팅으로 묻는다.
+- 채팅은 이 PC에서, 이 PC에 로그인된 Claude/Codex 계정으로 돈다.
+- 원격 접속자는 '묻기'만 된다 (고치기 모드는 이 PC에서만).
+- solution.json 의 "lan_password" 가 있으면 원격 접속 때 한 번 묻는다.
+- "lan_edit": false 면 원격에서 표 직접 수정·엑셀 올리기를 막는다 (기본 true).
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -11,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
-from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
@@ -39,11 +47,53 @@ def _err(e: Exception):
     raise HTTPException(status_code=400, detail=str(e))
 
 
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def is_local(request: Request) -> bool:
+    return (request.client.host if request.client else "") in LOCAL_HOSTS
+
+
+def _need_edit(request: Request):
+    if not is_local(request) and not load_config().get("lan_edit", True):
+        raise HTTPException(403, "원격 접속에서는 수정할 수 없습니다 (lan_edit=false)")
+
+
+@app.middleware("http")
+async def lan_guard(request: Request, call_next):
+    """원격 접속에 비밀번호가 설정돼 있으면 쿠키로 한 번 확인한다."""
+    pw = load_config().get("lan_password")
+    if pw and not is_local(request) and request.url.path not in ("/login",):
+        if request.cookies.get("erp_key") != pw:
+            if request.url.path.startswith("/api/"):
+                return HTMLResponse("로그인 필요", status_code=401)
+            return RedirectResponse("/login")
+    return await call_next(request)
+
+
+@app.get("/login")
+def login_page(key: str = ""):
+    pw = load_config().get("lan_password")
+    if pw and key == pw:
+        r = RedirectResponse("/")
+        r.set_cookie("erp_key", key, httponly=True, samesite="lax")
+        return r
+    msg = "<p style='color:#c0392b'>비밀번호가 다릅니다</p>" if key else ""
+    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>
+<body style="font-family:Pretendard,'Malgun Gothic',sans-serif;display:grid;place-items:center;height:90vh;background:#f4f5f2">
+<form style="background:#fff;padding:28px;border-radius:14px;border:1px solid #e3e6df">
+<b>{load_config().get('title','AI ERP')}</b><p>접속 비밀번호</p>{msg}
+<input name=key type=password autofocus style="padding:8px 12px;border:1px solid #ccc;border-radius:10px">
+<button style="padding:8px 16px;border-radius:999px;border:0;background:#1b1f1a;color:#fff">들어가기</button></form>""")
+
+
 @app.get("/api/config")
-def get_config():
+def get_config(request: Request):
     cfg = load_config()
+    cfg.pop("lan_password", None)
     cfg["providers"] = chat.providers()
     cfg["session"] = str(uuid.uuid4())
+    cfg["is_local"] = is_local(request)
     return cfg
 
 
@@ -62,7 +112,8 @@ class RowChange(BaseModel):
 
 
 @app.post("/api/sheet/{name}/row")
-def post_row(name: str, body: RowChange):
+def post_row(name: str, body: RowChange, request: Request):
+    _need_edit(request)
     try:
         store.backup("edit")
         return store.update_row(name, body.key, body.changes)
@@ -105,8 +156,9 @@ def call_tool(name: str, body: ToolCall):
 
 
 @app.post("/api/upload")
-async def upload(file: UploadFile = File(...)):
+async def upload(request: Request, file: UploadFile = File(...)):
     """엑셀을 올리면 헤더가 가장 많이 맞는 시트를 찾아 행을 덧붙인다 (key 중복은 건너뜀)."""
+    _need_edit(request)
     data = await file.read()
     try:
         wb = load_workbook(io.BytesIO(data), data_only=True)
@@ -163,9 +215,17 @@ class ChatBody(BaseModel):
 
 
 @app.post("/api/chat")
-def post_chat(body: ChatBody):
+def post_chat(body: ChatBody, request: Request):
+    local = is_local(request)
+    mode = body.mode if local else "ask"  # 고치기는 이 PC에서만
+    who = "이 PC" if local else (request.client.host if request.client else "?")
+    chat.log_chat(who, body.provider, mode, body.message)
+
     def gen():
-        for ev in chat.run_chat(body.message, body.session, body.provider, body.mode):
+        if body.mode == "fix" and not local:
+            note = {"kind": "info", "text": "원격 접속이라 고치기 대신 묻기로 진행합니다"}
+            yield f"data: {json.dumps(note, ensure_ascii=False)}\n\n"
+        for ev in chat.run_chat(body.message, body.session, body.provider, mode):
             yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
     return StreamingResponse(gen(), media_type="text/event-stream")
 
@@ -182,8 +242,25 @@ if __name__ == "__main__":
     import uvicorn
 
     port = load_config().get("port", 8700)
+    host = "127.0.0.1"
+    if "--lan" in sys.argv:
+        import socket
+        host = "0.0.0.0"
+        try:
+            s_ = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s_.connect(("10.255.255.255", 1))
+            ip = s_.getsockname()[0]
+            s_.close()
+        except OSError:
+            ip = "이PC주소"
+        print()
+        print(f"  사내망 공유 중: http://{ip}:{port}  (다른 PC는 이 주소로 접속)")
+        print("  채팅은 이 PC에 로그인된 계정으로 돕니다. 원격은 묻기만 됩니다.")
+        if not load_config().get("lan_password"):
+            print("  주의: lan_password 가 없어 사내망 누구나 접속할 수 있습니다 (solution.json 에 설정).")
+        print()
     if "--open" in sys.argv:
         import threading
         import webbrowser
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
-    uvicorn.run(app, host="127.0.0.1", port=port)
+    uvicorn.run(app, host=host, port=port)

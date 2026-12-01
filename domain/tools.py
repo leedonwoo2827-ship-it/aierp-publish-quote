@@ -1,7 +1,7 @@
-"""출판 견적 — 업무 도구 (가정서 5절 계산 규칙의 코드).
+"""출판 제작 견적 — 업무 도구 (MCP 도구 = 화면 폼 = 같은 함수).
 
-금액은 전부 여기서 계산한다. AI 담당자는 이 결과를 정리해 견적표로 쓸 뿐이다.
-단가는 엑셀 '단가표' 시트에서 읽는다 → 담당자가 엑셀만 고치면 계산이 바뀐다.
+금액은 전부 domain/model.py 계산식 + '단가표' 시트로 계산한다. AI는 결과를 정리할 뿐이다.
+단가표는 견적서를 가져와 learn_prices 로 학습한다 (실제 단가는 이 PC의 data/ 에만 남는다).
 """
 from __future__ import annotations
 
@@ -15,284 +15,436 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from pydantic import Field
 
 from core import store
-from core.config import DATA_DIR
+from core.config import DATA_DIR, ROOT
 
-# ---- 고정 규칙 (가정) ----
-PAGES_PER_SIGNATURE = {"A4": 16, "46배판": 16, "B5": 16, "신국판": 16, "A5": 32}  # 판형별 한 대당 쪽수
-REAM = 500          # 1연 = 500매
-SPOILAGE = 0.05     # 용지 여분 5%
-REQUIRED = {"format": "판형", "pages": "쪽수", "colors": "본문도수", "copies": "부수"}
-DEFAULTS = {"paper": "백상 80g", "cover": "스노우 250g", "binding": "무선", "finish": "무광코팅"}
-SADDLE_MAX_PAGES = 64     # 중철은 64쪽까지
-DIGITAL_HINT_COPIES = 300
+from . import importer, learn
+from .model import FORMATS, QuoteError, calc_lines, summarize
 
-Format = Annotated[Optional[str], Field(description="판형: A4 / 46배판 / B5 / 신국판 / A5")]
+# ---------- 인자 설명 ----------
 Pages = Annotated[Optional[int], Field(description="본문 쪽수")]
-Colors = Annotated[Optional[int], Field(description="본문 도수: 1, 2, 4")]
 Copies = Annotated[Optional[int], Field(description="부수")]
-Paper = Annotated[Optional[str], Field(description="본문 용지: 백상 80g / 모조 100g / 아트 120g (없으면 백상 80g)")]
-Cover = Annotated[Optional[str], Field(description="표지 용지: 스노우 250g / 아르떼 230g (표지는 4도 기본)")]
-Binding = Annotated[Optional[str], Field(description="제본: 무선 / 중철 / 양장 / 스프링 (없으면 무선)")]
-Finish = Annotated[Optional[str], Field(description="표지 후가공: 무광코팅 / 유광코팅 / 박 / 없음 (없으면 무광코팅)")]
-Printer = Annotated[Optional[str], Field(description="인쇄소 이름. 없으면 단가표의 첫 인쇄소")]
+Fmt = Annotated[str, Field(description="판형: 46배판 (교재·수험서) / 단행본")]
+Colors = Annotated[int, Field(description="본문 도수: 1 (1도 양면) / 2 (2도 양면, 내지 4도)")]
+Paper = Annotated[Optional[str], Field(description="본문 지류 이름 (단가표의 '본문지류.' 뒤 이름). 없으면 가장 많이 쓴 지류")]
+Binding = Annotated[str, Field(description="제본: 무선 / 무선날개")]
+CoverSides = Annotated[str, Field(description="표지 인쇄: 단면 (표1·4) / 양면 (표2·3 인쇄 포함)")]
+Coating = Annotated[Optional[str], Field(description="표지 코팅 이름 (단가표의 '코팅.' 뒤 이름). 없으면 단가표 첫 코팅")]
+Epoxy = Annotated[bool, Field(description="표지 에폭시 후가공 여부")]
+Edition = Annotated[str, Field(description="신간 (편집비 포함) / 재쇄 (편집비 없음)")]
+Package = Annotated[str, Field(description="표지 패키지: 전체 (표1~4 + 상세이미지) / 기본 (표2·3 없음) / 없음")]
+
+DEFAULT_FOLDER = "_context/실자료/견적서"
 
 
-def _prices(printer: str | None) -> tuple[str, dict]:
-    rows = store.read("단가표")
-    printers = list(dict.fromkeys(r["인쇄소"] for r in rows))
-    if not printers:
-        raise ValueError("단가표가 비어 있습니다")
-    p = printer or printers[0]
-    if p not in printers:
-        raise ValueError(f"단가표에 없는 인쇄소: {p} (있는 곳: {', '.join(printers)})")
-    table = {}
-    for r in rows:
-        if r["인쇄소"] == p:
-            table[(r["구분"], str(r["항목"]))] = r
-    return p, table
+# ---------- 단가표 ----------
+
+def _params() -> dict:
+    out = {}
+    for r in store.read("단가표"):
+        if r.get("코드") and r.get("값") not in (None, ""):
+            out[str(r["코드"])] = float(r["값"])
+    if not out:
+        raise QuoteError("단가표가 비어 있습니다. 견적서를 가져와 learn_prices 를 먼저 하세요.")
+    return out
 
 
-def _price(table: dict, kind: str, item: str) -> dict:
-    row = table.get((kind, item))
-    if not row:
-        raise LookupError(f"단가표에 없음: {kind} · {item}")
-    return row
+def _names(params: dict, prefix: str) -> list[str]:
+    skip = ("천부당연", "대당여분")
+    return [k[len(prefix):] for k in params if k.startswith(prefix) and not any(s in k for s in skip)]
 
 
-def _binding_item(binding: str, pages: int) -> str:
-    if binding == "무선":
-        return "무선 ~200쪽" if pages <= 200 else ("무선 ~400쪽" if pages <= 400 else "무선 401쪽~")
-    return binding
+def _most_used(col: str, fallback: list[str]) -> Optional[str]:
+    counts: dict[str, int] = {}
+    for r in store.read("과거견적"):
+        if r.get(col):
+            counts[r[col]] = counts.get(r[col], 0) + 1
+    for name, _ in sorted(counts.items(), key=lambda x: -x[1]):
+        if name in fallback:
+            return name
+    return fallback[0] if fallback else None
 
 
-def _round100(x: float) -> int:
-    return int(round(x / 100.0)) * 100
-
-
-def calc_quote(format: Format = None, pages: Pages = None, colors: Colors = None, copies: Copies = None,
-               paper: Paper = None, cover: Cover = None, binding: Binding = None, finish: Finish = None,
-               printer: Printer = None) -> dict:
-    """책 한 종의 제작 견적을 단가표로 계산한다. 항목별 금액·합계(공급가)·부당단가·적용한 기본값·주의사항을 돌려준다.
-    필수(판형·쪽수·본문도수·부수)가 빠지면 계산하지 않고 missing 목록과 되물을 질문을 돌려준다."""
-    given = {"format": format, "pages": pages, "colors": colors, "copies": copies}
-    missing = [REQUIRED[k] for k, v in given.items() if v in (None, "", 0)]
-    if missing:
-        return {"ok": False, "missing": missing,
-                "ask": f"{', '.join(missing)}을(를) 알려 주세요. 예: A4 · 200쪽 · 1도 · 500부"}
-
-    applied = []
+def _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package) -> dict:
+    if not pages or not copies:
+        missing = [n for n, v in (("쪽수", pages), ("부수", copies)) if not v]
+        return {"ok": False, "missing": missing, "ask": f"{', '.join(missing)}을(를) 알려 주세요. 예: 312쪽 · 900부"}
+    prm = _params()
+    applied, notes = [], []
+    papers = _names(prm, "본문지류.")
     if not paper:
-        paper = DEFAULTS["paper"]
-        applied.append(f"본문용지 {paper}")
-    if not cover:
-        cover = DEFAULTS["cover"]
-        applied.append(f"표지 4도 · {cover}")
-    if not binding:
-        binding = DEFAULTS["binding"]
-        applied.append(f"제본 {binding}")
-    if not finish:
-        finish = DEFAULTS["finish"]
-        applied.append(f"후가공 {finish}")
-
-    notes = []
-    if format not in PAGES_PER_SIGNATURE:
-        return {"ok": False, "error": f"모르는 판형: {format}", "ask": "판형을 A4 / 46배판 / B5 / 신국판 / A5 중에서 골라 주세요."}
-    if colors not in (1, 2, 4):
-        return {"ok": False, "error": f"본문도수는 1, 2, 4 중 하나여야 합니다 (받은 값 {colors})"}
-    if pages % 4:
-        new = math.ceil(pages / 4) * 4
-        notes.append(f"쪽수는 4의 배수여야 해서 {pages}쪽 → {new}쪽으로 계산했습니다")
-        pages = new
-    if binding == "중철" and pages > SADDLE_MAX_PAGES:
-        return {"ok": False, "error": f"중철은 {SADDLE_MAX_PAGES}쪽까지만 됩니다 ({pages}쪽). 무선 제본을 권합니다.",
-                "ask": "무선 제본으로 계산할까요?"}
-    if copies < DIGITAL_HINT_COPIES:
-        notes.append(f"{copies}부는 소량이라 디지털 인쇄가 더 쌀 수 있습니다 (인쇄소 확인)")
-
+        paper = _most_used("지류", papers)
+        applied.append(f"본문 지류 {paper} (가장 많이 쓴 지류)")
+    elif paper not in papers:
+        return {"ok": False, "error": f"단가표에 없는 지류: {paper}", "ask": f"지류를 골라 주세요: {', '.join(papers)}"}
+    coatings = _names(prm, "코팅.")
+    if not coating:
+        coating = _most_used("코팅", coatings)
+        applied.append(f"표지 코팅 {coating}")
+    elif coating not in coatings:
+        return {"ok": False, "error": f"단가표에 없는 코팅: {coating}", "ask": f"코팅을 골라 주세요: {', '.join(coatings)}"}
+    if fmt not in FORMATS:
+        return {"ok": False, "error": f"판형은 {' / '.join(FORMATS)}"}
+    if pages % 8:
+        notes.append(f"{pages}쪽은 8의 배수가 아니라 마지막 대가 반대로 잡힐 수 있습니다")
+    if copies <= prm.get("소량.기준부수", 300):
+        notes.append("소량(경인쇄) 방식으로 계산했습니다")
     try:
-        pr, t = _prices(printer)
-        sig = math.ceil(pages / PAGES_PER_SIGNATURE[format])
-        runs = max(1, math.ceil(copies / 1000))
-        reams = sig * copies * (1 + SPOILAGE) / REAM
-
-        plate = _price(t, "판비", "대·도당")["단가"]
-        press = _price(t, "본문인쇄", "대·도·천부당")["단가"]
-        paper_unit = _price(t, "본문용지", paper)["단가"]
-        cover_print = _price(t, "표지인쇄", "4도 1천부까지")["단가"]
-        cover_extra = _price(t, "표지인쇄", "1천부 초과 부당")["단가"]
-        cover_paper = _price(t, "표지용지", cover)["단가"]
-        bind_row = _price(t, "제본", _binding_item(binding, pages))
-        base = _price(t, "기본료", "건당")["단가"]
-
-        items = [
-            {"항목": "판비", "계산": f"{sig}대 × {colors}도 × {plate:,}", "금액": sig * colors * plate},
-            {"항목": "본문인쇄", "계산": f"{sig}대 × {colors}도 × {runs}천 × {press:,}", "금액": sig * colors * runs * press},
-            {"항목": f"본문용지({paper})", "계산": f"{reams:.2f}연 × {paper_unit:,}", "금액": round(reams * paper_unit)},
-            {"항목": "표지인쇄(4도)", "계산": f"{cover_print:,}" + (f" + {copies - 1000}부 × {cover_extra}" if copies > 1000 else ""),
-             "금액": cover_print + max(0, copies - 1000) * cover_extra},
-            {"항목": f"표지용지({cover})", "계산": f"{copies}부 × {cover_paper}", "금액": copies * cover_paper},
-            {"항목": f"제본({bind_row['항목']})", "계산": f"{copies}부 × {bind_row['단가']:,}", "금액": copies * bind_row["단가"]},
-        ]
-        if finish != "없음":
-            fr = _price(t, "후가공", finish)
-            amt = max(fr.get("최소금액") or 0, copies * fr["단가"] + (fr.get("건당") or 0))
-            items.append({"항목": f"후가공({finish})", "계산": f"{copies}부 × {fr['단가']}" + (f" + {fr['건당']:,}" if fr.get("건당") else "")
-                          + (f" (최소 {fr['최소금액']:,})" if fr.get("최소금액") else ""), "금액": amt})
-        items.append({"항목": "기본료", "계산": "건당", "금액": base})
-    except (LookupError, ValueError) as e:
-        return {"ok": False, "error": str(e), "ask": "단가표에 없는 조합입니다. 인쇄소에 확인이 필요합니다."}
-
-    total = _round100(sum(i["금액"] for i in items))
+        lines = calc_lines(prm, fmt=fmt, pages=pages, colors=colors, copies=copies, paper=paper, binding=binding,
+                           cover_sides=cover_sides, coating=coating, epoxy=epoxy, edition=edition, package=package)
+    except QuoteError as e:
+        return {"ok": False, "error": str(e), "ask": "단가표에 없는 조합입니다. 업체 확인이 필요합니다."}
+    s = summarize(lines)
+    total = s["총계"]
     return {
         "ok": True,
-        "인쇄소": pr,
-        "사양": {"판형": format, "쪽수": pages, "본문도수": colors, "부수": copies, "본문용지": paper,
-               "표지": f"4도 · {cover}", "제본": binding, "후가공": finish, "대수": sig},
-        "항목": items,
-        "합계(공급가)": total,
-        "부가세": round(total * 0.1),
+        "사양": {"판형": fmt, "쪽수": pages, "도수": f"{colors}도 양면", "부수": copies, "본문지류": paper,
+               "제본": binding, "표지": f"{cover_sides} · {coating}" + (" · 에폭시" if epoxy else ""),
+               "편집": edition + (f" · 패키지 {package}" if edition == "신간" else "")},
+        "구간별 소계": s["구간별"],
+        "총계(공급가)": total, "부가세": round(total * 0.1), "합계": total + round(total * 0.1),
         "부당단가": round(total / copies),
-        "적용한 기본값": applied,
-        "주의": notes,
+        "항목": lines,
+        "적용한 기본값": applied, "주의": notes,
     }
 
 
-def compare_printers(format: Format = None, pages: Pages = None, colors: Colors = None, copies: Copies = None,
-                     paper: Paper = None, cover: Cover = None, binding: Binding = None, finish: Finish = None) -> dict:
-    """같은 사양을 단가표의 모든 인쇄소로 계산해 싼 순서로 비교한다."""
-    printers = list(dict.fromkeys(r["인쇄소"] for r in store.read("단가표")))
-    out = []
-    for p in printers:
-        q = calc_quote(format, pages, colors, copies, paper, cover, binding, finish, p)
+# ---------- 견적 ----------
+
+def calc_quote(pages: Pages = None, copies: Copies = None, fmt: Fmt = "46배판", colors: Colors = 1,
+               paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
+               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간",
+               package: Package = "전체") -> dict:
+    """책 한 종의 제작 견적(표지·본문·편집·기타 구간별 줄 단위)을 단가표로 계산한다.
+    쪽수·부수가 빠지면 계산하지 않고 되물을 질문(ask)을 돌려준다. 숫자는 이 결과만 쓴다."""
+    return _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
+
+
+def compare_copies(pages: Pages = None,
+                   copies_list: Annotated[str, Field(description="비교할 부수들, 쉼표로 (예: 400,800,900)")] = "",
+                   fmt: Fmt = "46배판", colors: Colors = 1, paper: Paper = None, binding: Binding = "무선",
+                   cover_sides: CoverSides = "단면", coating: Coating = None, epoxy: Epoxy = False,
+                   edition: Edition = "신간", package: Package = "전체") -> dict:
+    """같은 책을 부수만 바꿔 여러 견적을 한 표로 비교한다 (업체에 부수 3안을 받는 것과 같은 표)."""
+    nums = [int(x) for x in str(copies_list).replace(" ", "").split(",") if x.isdigit()]
+    if not pages or not nums:
+        return {"ok": False, "ask": "쪽수와 비교할 부수들을 알려 주세요. 예: 312쪽, 400·800·900부"}
+    rows = []
+    for c in nums:
+        q = _quote(pages, c, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
         if not q.get("ok"):
-            if "missing" in q:
-                return q
-            out.append({"인쇄소": p, "합계(공급가)": None, "부당단가": None, "비고": q.get("error")})
-        else:
-            out.append({"인쇄소": p, "합계(공급가)": q["합계(공급가)"], "부당단가": q["부당단가"], "비고": ""})
-    out.sort(key=lambda x: (x["합계(공급가)"] is None, x["합계(공급가)"] or 0))
-    if out and out[0]["합계(공급가)"]:
-        lo = out[0]["합계(공급가)"]
-        for o in out:
-            if o["합계(공급가)"]:
-                o["최저가 대비"] = f"+{(o['합계(공급가)'] - lo) / lo:.1%}" if o["합계(공급가)"] != lo else "최저"
-    return {"비교": out}
+            return q
+        rows.append({"부수": c, **{f"{k}": v for k, v in q["구간별 소계"].items()},
+                     "총계(공급가)": q["총계(공급가)"], "합계(VAT 포함)": q["합계"], "부당단가": q["부당단가"]})
+    spec = {k: v for k, v in q["사양"].items() if k != "부수"}
+    return {"ok": True, "비교": rows, "사양": spec}
 
 
-def find_cases(format: Format = None, pages: Pages = None, copies: Copies = None,
-               binding: Binding = None, n: Annotated[int, Field(description="돌려줄 건수")] = 3) -> list[dict]:
-    """과거견적에서 판형·쪽수·부수·제본이 가까운 건을 찾는다 (실제 청구 금액과 비교용)."""
+def find_cases(pages: Pages = None, copies: Copies = None,
+               title: Annotated[Optional[str], Field(description="제목 일부 (같은 책의 지난 견적 찾기)")] = None,
+               n: Annotated[int, Field(description="돌려줄 건수")] = 5) -> list[dict]:
+    """과거견적에서 쪽수·부수가 가깝거나 제목이 같은 건을 찾는다."""
     rows = store.read("과거견적")
+    if title:
+        hit = [r for r in rows if title.replace(" ", "") in str(r.get("제목", "")).replace(" ", "")]
+        if hit:
+            return hit[:n]
+
     def dist(r):
         d = 0.0
-        if format and r.get("판형") != format:
-            d += 1.0
         if pages:
             d += abs((r.get("쪽수") or 0) - pages) / max(pages, 1)
         if copies:
             d += abs((r.get("부수") or 0) - copies) / max(copies, 1)
-        if binding and r.get("제본") != binding:
-            d += 0.5
         return d
-    keep = ["견적번호", "접수일", "제목", "판형", "쪽수", "본문도수", "부수", "제본", "인쇄소", "견적금액", "실제금액", "부당단가", "상태"]
-    best = sorted(rows, key=dist)[:n]
-    return [{k: r.get(k) for k in keep} | {"거리": round(dist(r), 2)} for r in best]
+    return sorted(rows, key=dist)[:n]
 
 
-def check_against_cases(total: Annotated[int, Field(description="이번 견적 합계(공급가)")],
-                        format: Format = None, pages: Pages = None, copies: Copies = None,
-                        binding: Binding = None) -> dict:
-    """비슷한 과거 건에서 '실제 청구 ÷ 당시 견적' 비율을 보고, 이번 견적이 실제로는 얼마쯤 청구될지 범위를 낸다.
-    비율 평균이 ±10%를 넘으면 단가표가 현실과 어긋난 것이니 갱신을 권한다."""
-    cases = [c for c in find_cases(format, pages, copies, binding, n=5) if c.get("실제금액") and c.get("견적금액")]
-    if not cases:
+def check_against_cases(pages: Pages = None, copies: Copies = None, fmt: Fmt = "46배판", colors: Colors = 1) -> dict:
+    """비슷한 과거 견적들을 지금 단가표로 다시 계산해 '실제 ÷ 계산' 비율을 본다.
+    비율이 1에 가까우면 단가표가 최근 견적과 잘 맞는 것, 어긋나면 단가가 바뀐 것이다."""
+    cases = find_cases(pages, copies, n=5)
+    quotes = _quotes_from_sheets({c["견적번호"] for c in cases})
+    if not quotes:
         return {"판정": "비교할 과거 견적 없음"}
-    ratios = [c["실제금액"] / c["견적금액"] for c in cases]
+    bt = learn.backtest(quotes, _params())
+    ok = [r for r in bt["전체"] if r["계산"]]
+    if not ok:
+        return {"판정": "비교 실패", "상세": bt["계산 못 한 건"]}
+    ratios = [r["실제"] / r["계산"] for r in ok]
     avg = sum(ratios) / len(ratios)
-    lo, hi = min(ratios), max(ratios)
-    return {
-        "비교한 건": [f"{c['견적번호']} ({c['판형']}·{c['쪽수']}쪽·{c['부수']}부) 실제/견적 {r:.0%}" for c, r in zip(cases, ratios)],
-        "실제/견적 평균": f"{avg:.1%}",
-        "예상 실제 청구 범위": f"{_round100(total * lo):,}원 ~ {_round100(total * hi):,}원",
-        "판정": "단가표 갱신 권장: 과거 실제 청구가 견적과 10% 넘게 어긋남" if abs(avg - 1) > 0.10 else "정상 범위: 단가표가 실제 청구와 잘 맞음",
-    }
+    return {"비교한 건": [f"{r['견적일']} {r['제목']} {r['부수']}부: 실제 {r['실제']:,} / 계산 {r['계산']:,} ({r['실제'] / r['계산']:.0%})" for r in ok],
+            "실제/계산 평균": f"{avg:.1%}",
+            "판정": "정상: 단가표가 최근 견적과 잘 맞음" if abs(avg - 1) <= 0.05 else "주의: 5% 넘게 어긋남 — 단가가 바뀌었는지 확인"}
 
 
-def save_quote(customer: Annotated[str, Field(description="고객 이름")],
-               title: Annotated[str, Field(description="책 제목")],
-               format: Format = None, pages: Pages = None, colors: Colors = None, copies: Copies = None,
-               paper: Paper = None, cover: Cover = None, binding: Binding = None, finish: Finish = None,
-               printer: Printer = None,
-               due: Annotated[Optional[str], Field(description="납기 YYYY-MM-DD")] = None,
+def save_quote(title: Annotated[str, Field(description="책 제목")],
+               pages: Pages = None, copies: Copies = None, fmt: Fmt = "46배판", colors: Colors = 1,
+               paper: Paper = None, binding: Binding = "무선", cover_sides: CoverSides = "단면",
+               coating: Coating = None, epoxy: Epoxy = False, edition: Edition = "신간", package: Package = "전체",
+               requester: Annotated[str, Field(description="요청 부서·담당")] = "",
                memo: Annotated[str, Field(description="비고")] = "") -> dict:
-    """견적을 다시 계산해 견적대장에 새 줄로 넣는다 (상태 '견적발송', 번호 자동 Q-YYMM-001). 금액은 이 도구가 계산한 값만 들어간다."""
-    q = calc_quote(format, pages, colors, copies, paper, cover, binding, finish, printer)
+    """견적을 다시 계산해 견적대장에 새 줄로 넣는다 (상태 '가견적', 번호 자동 Q-YYMM-001)."""
+    q = _quote(pages, copies, fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
     if not q.get("ok"):
         return q
     store.backup("save_quote")
     qid = store.next_id("견적대장", f"Q-{dt.date.today():%y%m}-")
     s = q["사양"]
-    row = {"견적번호": qid, "접수일": dt.date.today().isoformat(), "고객": customer, "제목": title,
-           "판형": s["판형"], "쪽수": s["쪽수"], "본문도수": s["본문도수"], "본문용지": s["본문용지"],
-           "표지": s["표지"], "제본": s["제본"], "후가공": s["후가공"], "부수": s["부수"], "인쇄소": q["인쇄소"],
-           "견적금액": q["합계(공급가)"], "부당단가": q["부당단가"], "상태": "견적발송", "납기": due, "비고": memo}
-    store.append_row("견적대장", row)
-    return {"저장": qid, "견적금액": q["합계(공급가)"], "부당단가": q["부당단가"]}
+    store.append_row("견적대장", {
+        "견적번호": qid, "접수일": dt.date.today().isoformat(), "요청": requester, "제목": title,
+        "판형": fmt, "쪽수": pages, "도수": colors, "부수": copies, "지류": s["본문지류"], "제본": binding,
+        "표지": cover_sides, "코팅": s["표지"].split(" · ")[1], "에폭시": "예" if epoxy else "",
+        "편집": edition, "표지패키지": package if edition == "신간" else "",
+        "총계": q["총계(공급가)"], "부가세": q["부가세"], "부당단가": q["부당단가"], "상태": "가견적", "비고": memo})
+    return {"저장": qid, "총계(공급가)": q["총계(공급가)"], "합계": q["합계"], "부당단가": q["부당단가"]}
+
+
+def _row_quote(r: dict) -> dict:
+    return _quote(r.get("쪽수"), r.get("부수"), r.get("판형") or "46배판", int(r.get("도수") or 1), r.get("지류"),
+                  r.get("제본") or "무선", r.get("표지") or "단면", r.get("코팅"), r.get("에폭시") == "예",
+                  r.get("편집") or "신간", r.get("표지패키지") or "전체")
 
 
 def export_quote(quote_id: Annotated[str, Field(description="견적번호 (예: Q-2612-001)")]) -> dict:
-    """견적대장의 한 건을 견적서 엑셀 파일로 만든다 (data/견적서/). 항목별 금액은 다시 계산한다."""
+    """견적대장 한 건을 견적내역서 엑셀(표지·본문·편집·기타 구간, 소계·총계)로 만든다. 기안 첨부용."""
     rows = [r for r in store.read("견적대장") if r.get("견적번호") == quote_id]
     if not rows:
         return {"ok": False, "error": f"견적대장에 없음: {quote_id}"}
     r = rows[0]
-    cover = str(r.get("표지") or "").replace("4도 · ", "") or None
-    q = calc_quote(r.get("판형"), r.get("쪽수"), r.get("본문도수"), r.get("부수"), r.get("본문용지"),
-                   cover, r.get("제본"), r.get("후가공"), r.get("인쇄소"))
+    q = _row_quote(r)
     if not q.get("ok"):
         return q
-    out_dir = DATA_DIR / "견적서"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"견적서_{quote_id}.xlsx"
-
+    out = DATA_DIR / "견적서"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"견적내역서_{quote_id}.xlsx"
     wb = Workbook()
     ws = wb.active
-    ws.title = "견적서"
+    ws.title = "견적내역서"
     bold, thin = Font(bold=True), Side(style="thin", color="999999")
-    ws["A1"], ws["A1"].font = "견 적 서", Font(bold=True, size=18)
-    ws.merge_cells("A1:D1")
-    ws["A1"].alignment = Alignment(horizontal="center")
-    meta = [("견적번호", quote_id), ("일자", dt.date.today().isoformat()), ("고객", r.get("고객")),
-            ("제목", r.get("제목")), ("인쇄소", q["인쇄소"])]
+    head_fill = PatternFill("solid", fgColor="EEF1EA")
+    ws["A1"] = "견적내역서 (가견적)"
+    ws["A1"].font = Font(bold=True, size=16)
+    s = q["사양"]
+    meta = [("견적번호", quote_id), ("작성일", dt.date.today().isoformat()), ("제목", r.get("제목")),
+            ("사양", f"{s['쪽수']}page · {s['판형']} · {s['도수']} · {s['부수']:,}부 · {s['본문지류']} · {s['제본']}"),
+            ("표지·편집", f"{s['표지']} · {s['편집']}")]
     for i, (k, v) in enumerate(meta, start=3):
         ws.cell(i, 1, k).font = bold
         ws.cell(i, 2, v)
-    s = q["사양"]
-    ws.cell(9, 1, "사양").font = bold
-    ws.cell(9, 2, f"{s['판형']} · {s['쪽수']}쪽 · 본문 {s['본문도수']}도 {s['본문용지']} · 표지 {s['표지']} · {s['제본']} · {s['후가공']} · {s['부수']:,}부")
-    head = ["항목", "계산", "금액"]
-    for j, h in enumerate(head, start=1):
-        c = ws.cell(11, j, h)
-        c.font, c.fill = bold, PatternFill("solid", fgColor="EEF1EA")
-    row = 12
-    for it in q["항목"]:
-        ws.cell(row, 1, it["항목"])
-        ws.cell(row, 2, it["계산"])
-        ws.cell(row, 3, it["금액"]).number_format = "#,##0"
+    row = 9
+    for j, h in enumerate(["구분", "품명", "세부", "수량", "단가", "공급가액", "부가세(10%)"], start=1):
+        c = ws.cell(row, j, h)
+        c.font, c.fill = bold, head_fill
+    row += 1
+    for sec in ("표지", "본문", "편집", "기타"):
+        part = [l for l in q["항목"] if l["구분"] == sec]
+        if not part:
+            continue
+        for l in part:
+            vals = [sec, l["품명"], l["세부"], l["수량"], l["단가"], l["금액"], round(l["금액"] * 0.1)]
+            for j, v in enumerate(vals, start=1):
+                c = ws.cell(row, j, v)
+                if j >= 4:
+                    c.number_format = "#,##0.#" if j == 4 else "#,##0"
+            row += 1
+        sub = q["구간별 소계"][sec]
+        ws.cell(row, 1, "소계").font = bold
+        for j, v in ((6, sub), (7, round(sub * 0.1))):
+            c = ws.cell(row, j, v)
+            c.number_format, c.font = "#,##0", bold
         row += 1
-    for label, val in [("합계(공급가)", q["합계(공급가)"]), ("부가세", q["부가세"]), ("총액", q["합계(공급가)"] + q["부가세"]),
-                       ("부당단가", q["부당단가"])]:
-        ws.cell(row, 2, label).font = bold
-        c = ws.cell(row, 3, val)
-        c.number_format, c.font = "#,##0", bold
+    for label, v6, v7 in (("총계", q["총계(공급가)"], q["부가세"]), ("합계금액(공급가액 + 부가세)", None, q["합계"])):
+        ws.cell(row, 1, label).font = bold
+        for j, v in ((6, v6), (7, v7)):
+            if v is not None:
+                c = ws.cell(row, j, v)
+                c.number_format, c.font = "#,##0", bold
         row += 1
-    ws.cell(row + 1, 1, "※ 참고 금액입니다. 최종 금액은 인쇄소 확인 후 확정됩니다.")
-    for rr in ws.iter_rows(min_row=11, max_row=row - 1, max_col=3):
+    ws.cell(row + 1, 1, "※ 단가표 기준 가견적입니다. 최종 금액은 업체 견적서로 확정합니다.")
+    for rr in ws.iter_rows(min_row=9, max_row=row - 1, max_col=7):
         for c in rr:
             c.border = Border(top=thin, bottom=thin, left=thin, right=thin)
-    ws.column_dimensions["A"].width, ws.column_dimensions["B"].width, ws.column_dimensions["C"].width = 22, 44, 16
+    for col, w in zip("ABCDEFG", (10, 14, 24, 10, 10, 14, 12)):
+        ws.column_dimensions[col].width = w
+    ws.column_dimensions["B"].width = 14
+    ws["A1"].alignment = Alignment(horizontal="left")
     wb.save(path)
-    return {"ok": True, "파일": str(Path("data") / "견적서" / path.name), "총액": q["합계(공급가)"] + q["부가세"]}
+    return {"ok": True, "파일": str(Path("data") / "견적서" / path.name), "합계": q["합계"]}
 
 
-TOOLS = [calc_quote, compare_printers, find_cases, check_against_cases, save_quote, export_quote]
+# ---------- 견적서 가져오기 · 학습 · 재현 ----------
+
+def _quotes_from_sheets(only: set | None = None) -> list[dict]:
+    items: dict[str, list] = {}
+    for i in store.read("견적항목"):
+        items.setdefault(i["견적번호"], []).append({k: i.get(k) for k in ("구분", "품명", "세부", "수량", "단가", "금액")})
+    out = []
+    for r in store.read("과거견적"):
+        if only and r["견적번호"] not in only:
+            continue
+        out.append({"제목": r.get("제목"), "견적일": r.get("견적일"), "쪽수": r.get("쪽수"), "판형": r.get("원판형") or "",
+                    "부수": r.get("부수"), "총계": r.get("총계"), "항목": items.get(r["견적번호"], [])})
+    return out
+
+
+def import_quotes(folder: Annotated[str, Field(description="견적서 엑셀 폴더 (이 솔루션 폴더 기준)")] = DEFAULT_FOLDER) -> dict:
+    """업체 견적서(견적내역서 양식) 엑셀들을 읽어 과거견적·견적항목 시트를 새로 채운다.
+    한 파일에 시트가 여러 개면 시트 하나 = 견적 하나. 업체 연락처·사업자번호는 읽지 않는다."""
+    path = (ROOT / folder) if not Path(folder).is_absolute() else Path(folder)
+    if not path.exists():
+        return {"ok": False, "error": f"폴더가 없습니다: {folder}"}
+    quotes, skipped = importer.parse_folder(path)
+    if not quotes:
+        return {"ok": False, "error": "견적 양식을 찾지 못했습니다", "건너뜀": skipped}
+    store.backup("import_quotes")
+    past, lines = [], []
+    quotes.sort(key=lambda q: (q["견적일"] or "", q["제목"], q["부수"] or 0))
+    for n, q in enumerate(quotes, start=1):
+        o = learn.options_of(q)
+        qid = f"P-{(q['견적일'] or '0000-00')[2:4]}{(q['견적일'] or '0000-00')[5:7]}-{n:03d}"
+        past.append({"견적번호": qid, "견적일": q["견적일"], "제목": q["제목"], "판형": o["fmt"], "원판형": q["판형"],
+                     "쪽수": o["pages"], "도수": o["colors"], "부수": q["부수"], "지류": o["paper"], "제본": o["binding"],
+                     "표지": o["cover_sides"], "코팅": o["coating"], "에폭시": "예" if o["epoxy"] else "",
+                     "편집": o["edition"], "표지패키지": o["package"], "총계": q["총계"],
+                     "부당단가": round(q["총계"] / q["부수"]) if q["부수"] else None, "출처": q["출처"], "시트": q["시트"]})
+        for i in q["항목"]:
+            lines.append({"견적번호": qid, **i})
+    store.write_sheet("과거견적", past)
+    store.write_sheet("견적항목", lines)
+    return {"ok": True, "견적": len(past), "줄": len(lines), "기간": f"{past[0]['견적일']} ~ {past[-1]['견적일']}", "건너뜀": skipped,
+            "다음": "learn_prices 로 단가표를 학습하세요"}
+
+
+BASE_PARAMS = [  # 견적서에서 직접 안 나오는 구조 값 (필요하면 단가표에서 고친다)
+    ("소량.기준부수", "소량", 300, "이 부수 이하는 소량(경인쇄) 방식"),
+    ("표지.판수.단면", "표지", 4, "표1·4만 인쇄"), ("표지.판수.양면", "표지", 8, "표2·3까지 인쇄"),
+    ("표지.연당부수", "표지", 1500, "표지 인쇄·코팅 1연이 감당하는 부수"),
+    ("연당부수.46배판", "본문", 1000, "본문 인쇄 1연이 감당하는 부수"), ("연당부수.단행본", "본문", 500, "단행본은 700부부터 2연이었음"),
+]
+
+
+def learn_prices() -> dict:
+    """견적항목에서 단가(중앙값)와 계수(최소제곱)를 뽑아 단가표 시트를 새로 쓰고, 바로 재현 시험을 돌린다."""
+    quotes = _quotes_from_sheets()
+    if not quotes:
+        return {"ok": False, "error": "과거견적이 비어 있습니다. import_quotes 를 먼저 하세요."}
+    old = {str(r["코드"]): r for r in store.read("단가표")}
+    base = {c: v for c, _, v, _ in BASE_PARAMS}
+    base.update({k: float(r["값"]) for k, r in old.items() if k in base and r.get("값") not in (None, "")})
+    prm, why = learn.learn(quotes, base)
+    notes = {c: d for c, _, _, d in BASE_PARAMS}
+    for w in why:
+        code, _, rest = w.partition(" = ")
+        notes[code] = rest.split("← ")[-1]
+    store.backup("learn_prices")
+    rows = [{"코드": k, "구분": k.split(".")[0], "값": v, "설명": notes.get(k, "")} for k, v in sorted(prm.items())]
+    store.write_sheet("단가표", rows)
+    bt = learn.backtest(quotes, prm)
+    return {"ok": True, "단가 항목": len(rows), "근거": why,
+            "재현": {k: bt[k] for k in ("건수", "계산된 건", "평균 절대오차", "중앙 절대오차", "5% 안", "10% 안")},
+            "오차 큰 순": bt["오차 큰 순"][:5], "계산 못 한 건": bt["계산 못 한 건"]}
+
+
+def backtest_prices() -> dict:
+    """과거견적 전부를 지금 단가표로 다시 계산해 실제 총계와 비교한다 (단가표가 맞는지 확인)."""
+    quotes = _quotes_from_sheets()
+    bt = learn.backtest(quotes, _params())
+    return {k: bt[k] for k in ("건수", "계산된 건", "평균 절대오차", "중앙 절대오차", "5% 안", "10% 안", "오차 큰 순", "계산 못 한 건")}
+
+
+# ---------- 원가율 ----------
+
+def _book_quote(b: dict, copies: int) -> dict:
+    return _quote(b.get("쪽수"), copies, b.get("판형") or "46배판", int(b.get("도수") or 1), b.get("지류"),
+                  b.get("제본") or "무선", b.get("표지") or "단면", b.get("코팅"), b.get("에폭시") == "예",
+                  b.get("편집") or "신간", b.get("표지패키지") or "전체")
+
+
+def cost_rate(set_name: Annotated[str, Field(description="원가분석 시트의 세트 이름 (예: 경영지도사 1차)")],
+              copies_list: Annotated[str, Field(description="부수안, 쉼표로 (예: 400,800,900)")] = "400,800,900") -> dict:
+    """세트의 도서별·부수안별 총제작비(부가세 포함)·권당 원가·정가 원가율과 세트 합계를 계산한다.
+    정가·쪽수·사양은 원가분석 시트에서 읽는다 (담당자가 화면에서 입력)."""
+    books = [b for b in store.read("원가분석") if str(b.get("세트", "")).strip() == set_name.strip()]
+    if not books:
+        sets = sorted({str(b.get("세트")) for b in store.read("원가분석") if b.get("세트")})
+        return {"ok": False, "error": f"원가분석 시트에 '{set_name}' 세트가 없습니다", "있는 세트": sets}
+    nums = [int(x) for x in str(copies_list).replace(" ", "").split(",") if x.isdigit()]
+    rows, totals = [], {c: {"총제작비": 0, "권당원가": 0} for c in nums}
+    for b in books:
+        price = b.get("정가") or 0
+        row = {"도서": b.get("도서"), "면수": b.get("쪽수"), "정가": price}
+        for c in nums:
+            q = _book_quote(b, c)
+            if not q.get("ok"):
+                return {"ok": False, "도서": b.get("도서"), **q}
+            total = q["합계"]  # 부가세 포함 (업체 견적 합계금액과 같은 기준)
+            unit = round(total / c)
+            row[f"{c}부 총제작비"] = total
+            row[f"{c}부 권당원가"] = unit
+            row[f"{c}부 원가율"] = f"{unit / price:.1%}" if price else "정가 없음"
+            totals[c]["총제작비"] += total
+            totals[c]["권당원가"] += unit
+        rows.append(row)
+    price_sum = sum((b.get("정가") or 0) for b in books)
+    total_row = {"도서": f"{len(books)}권 1세트 합계", "면수": sum((b.get("쪽수") or 0) for b in books), "정가": price_sum}
+    for c in nums:
+        total_row[f"{c}부 총제작비"] = totals[c]["총제작비"]
+        total_row[f"{c}부 권당원가"] = totals[c]["권당원가"]
+        total_row[f"{c}부 원가율"] = f"{totals[c]['권당원가'] / price_sum:.1%}" if price_sum else "정가 없음"
+    return {"ok": True, "세트": set_name, "부수안": nums, "표": rows + [total_row],
+            "기준": "총제작비 = 단가표 기준 견적 합계(부가세 포함), 권당원가 = 총제작비 ÷ 부수, 원가율 = 권당원가 ÷ 정가"}
+
+
+def export_cost_rate(set_name: Annotated[str, Field(description="원가분석 시트의 세트 이름")],
+                     copies_list: Annotated[str, Field(description="부수안, 쉼표로")] = "400,800,900") -> dict:
+    """cost_rate 결과를 보고용 원가율표 엑셀(도서 정보 | 부수별 총제작비·권당 원가·정가 원가율)로 만든다."""
+    res = cost_rate(set_name, copies_list)
+    if not res.get("ok"):
+        return res
+    nums = res["부수안"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "원가율"
+    navy, teal, sub = PatternFill("solid", fgColor="1F3A5F"), PatternFill("solid", fgColor="17695F"), PatternFill("solid", fgColor="3F5A75")
+    white = Font(bold=True, color="FFFFFF")
+    thin = Side(style="thin", color="BBBBBB")
+    ws.cell(1, 1, f"{set_name} 교재별 원가율 (단가표 기준 추정)").font = Font(bold=True, size=13)
+    ws.cell(3, 1, "도서 정보").fill = navy
+    ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=3)
+    for k, c in enumerate(nums):
+        col = 4 + k * 3
+        ws.cell(3, col, f"{c:,}부 제작").fill = teal
+        ws.merge_cells(start_row=3, start_column=col, end_row=3, end_column=col + 2)
+    heads = ["도서", "면수", "단권 정가"] + [h for _ in nums for h in ("총제작비", "권당 원가", "정가 원가율")]
+    for j, h in enumerate(heads, start=1):
+        ws.cell(4, j, h).fill = sub
+    for rr in (3, 4):
+        for j in range(1, len(heads) + 1):
+            ws.cell(rr, j).font = white
+            ws.cell(rr, j).alignment = Alignment(horizontal="center")
+    for i, r in enumerate(res["표"], start=5):
+        vals = [r["도서"], r["면수"], r["정가"]] + [r[f"{c}부 {k}"] for c in nums for k in ("총제작비", "권당원가", "원가율")]
+        for j, v in enumerate(vals, start=1):
+            cell = ws.cell(i, j, v)
+            cell.border = Border(bottom=thin)
+            if isinstance(v, (int, float)):
+                cell.number_format = "#,##0"
+            if j > 3 and (j - 4) % 3 == 2:
+                cell.alignment = Alignment(horizontal="right")
+        if i == 4 + len(res["표"]):  # 합계 줄
+            for j in range(1, len(heads) + 1):
+                ws.cell(i, j).font = white
+                ws.cell(i, j).fill = teal
+    ws.cell(6 + len(res["표"]), 1, "※ " + res["기준"])
+    ws.column_dimensions["A"].width = 22
+    for j in range(2, len(heads) + 1):
+        ws.column_dimensions[ws.cell(4, j).column_letter].width = 13
+    out = DATA_DIR / "견적서"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"원가율_{set_name.replace(' ', '')}_{dt.date.today():%y%m%d}.xlsx"
+    wb.save(path)
+    return {"ok": True, "파일": str(Path("data") / "견적서" / path.name), "표": res["표"]}
+
+
+TOOLS = [calc_quote, compare_copies, cost_rate, export_cost_rate, find_cases, check_against_cases, save_quote,
+         export_quote, import_quotes, learn_prices, backtest_prices]

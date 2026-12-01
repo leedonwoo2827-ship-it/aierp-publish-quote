@@ -43,6 +43,11 @@ async function boot() {
     if (!CFG.providers[o.value]) { o.disabled = true; o.textContent += " (없음)"; }
   }
   if (!CFG.providers.claude && CFG.providers.codex) prov.value = "codex";
+  if (!CFG.is_local) {
+    // 원격 접속: 고치기는 이 PC에서만
+    $('#mode [data-mode="fix"]').remove();
+    $("#providerNote").textContent = "공유 PC의 AI로 답합니다";
+  }
   renderNav();
   renderExamples();
   addMsg("bot", CFG.assistant_hello || "무엇을 도와드릴까요?");
@@ -197,8 +202,12 @@ function renderValue(v) {
       else h += `<tr><td>${esc(k)}</td><td class="${typeof x === "number" ? "num" : ""}">${esc(fmt(x))}</td></tr>`;
     }
     h += `</table>`;
-    for (const [k, x] of nested) h += `<h4 style="margin:14px 0 6px">${esc(k)}</h4>${renderValue(x)}`;
-    return h;
+    // 표(객체 배열)를 먼저, 그다음 요약값, 나머지 묶음
+    const isTable = (x) => Array.isArray(x) && x.length && typeof x[0] === "object";
+    let top = "";
+    for (const [k, x] of nested.filter(([, x]) => isTable(x))) top += `<h4 style="margin:4px 0 6px">${esc(k)}</h4>${renderValue(x)}`;
+    for (const [k, x] of nested.filter(([, x]) => !isTable(x))) h += `<h4 style="margin:14px 0 6px">${esc(k)}</h4>${renderValue(x)}`;
+    return top + (top ? `<div style="height:12px"></div>` : "") + h;
   }
   return `<p>${esc(fmt(v))}</p>`;
 }

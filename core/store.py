@@ -45,21 +45,37 @@ def sheet_names() -> list[str]:
     return [s["name"] for s in load_config()["sheets"]]
 
 
+_cache: dict = {"key": None, "sheets": {}}
+
+
+def _all_sheets() -> dict[str, list[dict]]:
+    """통합문서 전체를 한 번 읽어 둔다. 파일이 바뀌면(수정 시각·크기) 다시 읽는다."""
+    path = workbook_path()
+    if not path.exists():
+        raise StoreError(f"데이터 파일이 없습니다: {path.name}. sample-data/make_sample.py 를 먼저 실행하세요.")
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if _cache["key"] != key:
+        wb = load_workbook(path, read_only=True, data_only=True)
+        sheets = {}
+        for ws in wb.worksheets:
+            rows = list(ws.iter_rows(values_only=True))
+            if not rows:
+                sheets[ws.title] = []
+                continue
+            header = [str(h) if h is not None else "" for h in rows[0]]
+            sheets[ws.title] = [{h: _clean(v) for h, v in zip(header, r) if h}
+                                for r in rows[1:] if not all(v is None or v == "" for v in r)]
+        wb.close()
+        _cache.update(key=key, sheets=sheets)
+    return _cache["sheets"]
+
+
 def read(sheet: str) -> list[dict]:
-    wb = _open()
-    if sheet not in wb.sheetnames:
+    sheets = _all_sheets()
+    if sheet not in sheets:
         raise StoreError(f"통합문서에 시트가 없습니다: {sheet}")
-    ws = wb[sheet]
-    rows = list(ws.iter_rows(values_only=True))
-    if not rows:
-        return []
-    header = [str(h) if h is not None else "" for h in rows[0]]
-    out = []
-    for r in rows[1:]:
-        if all(v is None or v == "" for v in r):
-            continue
-        out.append({h: _clean(v) for h, v in zip(header, r) if h})
-    return out
+    return [dict(r) for r in sheets[sheet]]  # 복사본 (호출한 쪽이 고쳐도 캐시는 안전)
 
 
 def headers(sheet: str) -> list[str]:
