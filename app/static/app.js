@@ -248,9 +248,10 @@ $("#upload").onchange = async (e) => {
 
 // ---------- 채팅 패널 폭 ----------
 const WIDTH_KEY = "erp_chat_w";
+const MAIN_DEFAULT_W = 420; // 처음 열 때 본체(대시보드) 폭. 나머지는 모두 채팅
 function defaultChatWidth() {
-  // 다른 PC(채팅 위주)는 화면 절반 이상, 담당자 PC는 좁게 시작
-  return CFG.is_local ? 400 : Math.max(480, Math.round(window.innerWidth * 0.55));
+  const nav = $("#nav") ? $("#nav").offsetWidth || 200 : 200;
+  return window.innerWidth - nav - MAIN_DEFAULT_W;
 }
 function applyChatWidth(w) {
   const nav = $("#nav") ? $("#nav").offsetWidth || 200 : 200;
@@ -263,6 +264,12 @@ function setupChatWidth() {
   let saved = null;
   try { saved = Number(localStorage.getItem(WIDTH_KEY)) || null; } catch (e) { saved = null; }
   applyChatWidth(saved || defaultChatWidth());
+  // 창 크기가 바뀌면 다시 맞춘다 (직접 끌어 정한 폭이 없으면 기본 비율 유지)
+  window.addEventListener("resize", () => {
+    let s = null;
+    try { s = Number(localStorage.getItem(WIDTH_KEY)) || null; } catch (e) { s = null; }
+    applyChatWidth(s || defaultChatWidth());
+  });
   const bar = $("#chatResize");
   if (!bar) return;
   bar.onmousedown = (e) => {
