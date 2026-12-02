@@ -264,6 +264,23 @@ if __name__ == "__main__":
 
     port = load_config().get("port", 8700)
     host = "127.0.0.1"
+
+    # 이미 켜져 있으면(run.bat 을 두 번 누른 경우) 새로 띄우지 않고 브라우저만 연다
+    import socket as _socket
+    with _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM) as _s:
+        _s.settimeout(0.5)
+        _running = _s.connect_ex(("127.0.0.1", port)) == 0
+    if _running:
+        print(f"  이미 켜져 있습니다. 브라우저만 엽니다: http://127.0.0.1:{port}")
+        if "--open" in sys.argv:
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{port}")
+        sys.exit(0)
+
+    print()
+    print("  창을 닫으면 프로그램이 꺼집니다. 최소화해 두세요.")
+    if "--lan" in sys.argv:
+        print("  사내망 공유 모드입니다. 방화벽 창이 뜨면 [개인 네트워크] 허용을 누르세요.")
     if "--lan" in sys.argv:
         import socket
         host = "0.0.0.0"

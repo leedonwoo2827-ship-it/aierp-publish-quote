@@ -1,14 +1,30 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo [1/3] 가상환경 만들기
-if not exist .venv ( python -m venv .venv || (echo Python 3.11 이상을 설치하세요 & pause & exit /b 1) )
-echo [2/3] 라이브러리 설치
+rem Keep this file ASCII only. With chcp 65001, Korean text in a .bat makes cmd misread lines and the window closes at once.
+echo [1/3] Creating Python virtual environment (.venv)
+if not exist .venv\Scripts\python.exe (
+  python -m venv .venv
+  if errorlevel 1 goto nopython
+)
+echo [2/3] Installing libraries
 .venv\Scripts\python -m pip install -q --upgrade pip
-.venv\Scripts\python -m pip install -q -r requirements.txt || (pause & exit /b 1)
-echo [3/3] 가정 데이터 만들기
+.venv\Scripts\python -m pip install -q -r requirements.txt
+if errorlevel 1 goto fail
+echo [3/3] Preparing data
 .venv\Scripts\python sample-data\make_sample.py
-where claude >nul 2>nul && echo  - Claude Code 있음 || echo  - Claude Code 없음: npm i -g @anthropic-ai/claude-code 후 claude 로그인
-where codex >nul 2>nul && echo  - Codex 있음 || echo  - Codex 없음 (선택): npm i -g @openai/codex 후 codex login
-echo 끝. run.bat 을 실행하세요.
+where claude >nul 2>nul && echo  - Claude Code: OK || echo  - Claude Code: not found. Run "npm i -g @anthropic-ai/claude-code" then "claude" to log in
+where codex >nul 2>nul && echo  - Codex: OK || echo  - Codex: not found (optional). Run "npm i -g @openai/codex" then "codex login"
+echo Done. Now run run.bat
 pause
+exit /b 0
+
+:nopython
+echo Python 3.11 or later is required: https://www.python.org/downloads/  (check "Add python.exe to PATH")
+pause
+exit /b 1
+
+:fail
+echo Library install failed. Check the internet connection and run setup.bat again.
+pause
+exit /b 1
