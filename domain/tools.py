@@ -232,6 +232,74 @@ def compare_copies(pages: Pages = None,
     return out
 
 
+def _parse_books(text: str, copies: Optional[int]) -> list[dict]:
+    """'경영학:384, 회계학개론:272:900' → [{권, 쪽수, 부수}]. 제목 없이 쪽수만 써도 된다."""
+    out = []
+    items = [x.strip() for x in str(text).replace("\n", ",").replace(";", ",").split(",") if x.strip()]
+    for i, item in enumerate(items, start=1):
+        parts = [p.strip() for p in item.split(":")]
+        nums = [p.replace("쪽", "").replace("p", "").replace("부", "").replace(" ", "") for p in parts]
+        if len(parts) == 1 and nums[0].isdigit():
+            title, pages, c = f"{i}권", int(nums[0]), copies
+        elif len(parts) >= 2 and nums[1].isdigit():
+            title, pages = parts[0] or f"{i}권", int(nums[1])
+            c = int(nums[2]) if len(parts) >= 3 and nums[2].isdigit() else copies
+        else:
+            raise ValueError(item)
+        out.append({"권": title, "쪽수": pages, "부수": c})
+    return out
+
+
+def calc_books(books: Annotated[str, Field(description="권 목록, 쉼표로. '제목:쪽수' (예: 중소기업관계법령:576, 경영학:384). 제목 없이 쪽수만 써도 된다 (576,384). 권마다 부수가 다르면 '제목:쪽수:부수'")] = "",
+               copies: Annotated[Optional[int], Field(description="부수 (모든 권 공통. 권마다 다르면 books 에 적는다)")] = None,
+               fmt: Fmt = None, colors: Colors = None, paper: Paper = None, binding: Binding = "무선",
+               cover_sides: CoverSides = "단면", coating: Coating = None, epoxy: Epoxy = False,
+               edition: Edition = None, package: Package = "전체") -> dict:
+    """여러 권(분권·세트)을 한 번에 견적하고 권별 표와 합계(공급가·VAT 포함)를 낸다.
+    분권은 표지·편집 패키지·물류가 권마다 붙으므로, 전체 쪽수를 한 권으로 계산한 값과 다르다. 숫자는 이 결과만 쓴다."""
+    try:
+        items = _parse_books(books, copies)
+    except ValueError as e:
+        return {"ok": False, "ask": f"'{e}'를 읽지 못했습니다. 권마다 '제목:쪽수'로 적어 주세요. 예: 경영학:384, 회계학개론:272"}
+    if not items:
+        return {"ok": False, "ask": "권별 쪽수를 알려 주세요. 예: 경영학 384쪽, 회계학개론 272쪽 · 900부"}
+    if any(not b["부수"] for b in items):
+        return {"ok": False, "missing": ["부수"], "ask": "부수를 알려 주세요. 예: 권마다 900부"}
+    rows, notes, applied, sections = [], [], [], []
+    total = {"공급가": 0, "VAT": 0, "합계": 0, "권당": 0}
+    sec_sum: dict[str, int] = {}
+    for b in items:
+        q = _quote(b["쪽수"], b["부수"], fmt, colors, paper, binding, cover_sides, coating, epoxy, edition, package)
+        if not q.get("ok"):
+            return {"ok": False, "권": b["권"], **q}
+        applied = applied or q["적용한 기본값"]
+        notes += [n for n in q["주의"] if n not in notes]
+        for k, v in q["구간별 소계"].items():
+            if k not in sections:
+                sections.append(k)
+            sec_sum[k] = sec_sum.get(k, 0) + v
+        unit = round(q["합계"] / b["부수"])
+        rows.append({"권": b["권"], "쪽수": b["쪽수"], "부수": b["부수"], **q["구간별 소계"],
+                     "총계(공급가)": q["총계(공급가)"], "VAT 포함": q["합계"], "권당 원가(VAT 포함)": unit})
+        total["공급가"] += q["총계(공급가)"]
+        total["VAT"] += q["부가세"]
+        total["합계"] += q["합계"]
+        total["권당"] += unit
+    same_copies = len({b["부수"] for b in items}) == 1
+    sum_row = {"권": f"{len(items)}권 합계", "쪽수": sum(b["쪽수"] for b in items),
+               "부수": items[0]["부수"] if same_copies else "권별 상이",
+               **{k: sec_sum[k] for k in sections},
+               "총계(공급가)": total["공급가"], "VAT 포함": total["합계"],
+               "권당 원가(VAT 포함)": total["권당"] if same_copies else "-"}
+    spec = {k: v for k, v in q["사양"].items() if k not in ("쪽수", "부수")}
+    out = {"ok": True, "표": rows + [sum_row], "사양": spec,
+           "합계": {"총계(공급가)": total["공급가"], "부가세": total["VAT"], "총제작비(VAT 포함)": total["합계"]},
+           "적용한 기본값": applied, "주의": [n for n in notes if "원가율" not in n]}
+    if same_copies:
+        out["합계"]["1세트 원가(VAT 포함, 권당 원가 합)"] = total["권당"]
+    return out
+
+
 def find_cases(pages: Pages = None, copies: Copies = None,
                title: Annotated[Optional[str], Field(description="제목 일부 (같은 책의 지난 견적 찾기)")] = None,
                n: Annotated[int, Field(description="돌려줄 건수")] = 5) -> list[dict]:
@@ -541,5 +609,5 @@ def export_cost_rate(set_name: Annotated[str, Field(description="원가분석 �
 
 # cost_rate / export_cost_rate (세트 원가율표)는 원가분석 시트와 함께 화면·도구에서 뺐다 (2026-12-01 요청).
 # 원가율은 calc_quote / compare_copies 에 price(희망 정가)를 주면 나온다.
-TOOLS = [calc_quote, compare_copies, find_cases, check_against_cases, save_quote,
+TOOLS = [calc_quote, compare_copies, calc_books, find_cases, check_against_cases, save_quote,
          export_quote, import_quotes, learn_prices, backtest_prices]

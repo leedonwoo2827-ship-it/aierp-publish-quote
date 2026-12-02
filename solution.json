@@ -395,6 +395,59 @@
       "desc": "같은 책을 부수만 바꿔 비교합니다. 정가를 넣으면 부수별 원가율, 목표 원가율(%)을 넣으면 부수별 권장 정가가 함께 나옵니다 (부가세 포함 총제작비 기준)."
     },
     {
+      "tool": "calc_books",
+      "label": "여러 권 합산",
+      "button": "합산",
+      "desc": "분권·세트를 권별로 계산하고 합계(공급가·VAT 포함)를 냅니다. 권마다 '제목:쪽수'를 쉼표로 적으세요. 분권은 표지·편집 패키지·물류가 권마다 붙어 한 권으로 계산한 값보다 큽니다.",
+      "fields": [
+        {
+          "name": "books",
+          "label": "권 목록 (제목:쪽수, 쉼표로)",
+          "default": "경영학:384, 회계학개론:272"
+        },
+        {
+          "name": "copies",
+          "label": "부수 (모든 권 공통)",
+          "type": "number",
+          "default": 900
+        },
+        {
+          "name": "fmt",
+          "label": "판형",
+          "options": [
+            "46배판",
+            "단행본"
+          ],
+          "default": "46배판"
+        },
+        {
+          "name": "colors",
+          "label": "본문 도수",
+          "type": "number",
+          "default": 1
+        },
+        {
+          "name": "edition",
+          "label": "신간/재쇄",
+          "options": [
+            "신간",
+            "재쇄"
+          ],
+          "default": "신간"
+        },
+        {
+          "name": "package",
+          "label": "표지 패키지",
+          "options": [
+            "전체",
+            "기본",
+            "없음"
+          ],
+          "default": "전체"
+        }
+      ]
+    },
+    {
       "tool": "find_cases",
       "label": "비슷한 과거 견적",
       "button": "찾기",
